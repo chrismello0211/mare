@@ -555,6 +555,34 @@ test('as duas extras sem a missão do dia não fazem o "Dia cheio"; com ela, faz
   await p2.close();
 });
 
+// 1.14.1: a leve e a ousada de cada dia não repetem as dos 3 dias anteriores, de segunda-feira 14/12/2026 em diante (NOREPEAT_FROM no core.js). A conta (1.114 dias, a foto, a ordem das chamadas, as listas pequenas)
+// está em tests/missions-chain.test.js; aqui, o que a pessoa vê: o app aberto em cada dia mostra na Hoje a leve e a ousada da foto, e de 14/12 em diante nenhum dia repete a leve nem a ousada do anterior.
+// Os dias 12 e 13/12 ainda são os da regra antiga (a leve é a mesma nos dois: o que já passou ou está no ar não muda). As escolhas abaixo são as mesmas do tests/missions-chain.test.js (11 a 20/12)
+test('a leve e a ousada da Hoje seguem a corrente: de 14/12/2026 em diante nenhuma repete a do dia anterior; os dias antes da estreia seguem a regra antiga', async ({ page }) => {
+  const SEQ = [ // [dia, leve, ousada]
+    ['2026-12-12', 'ehrs3', 'h3x3'], ['2026-12-13', 'ehrs3', 'h23'], // antes da estreia: a leve repete
+    ['2026-12-14', 'e2pm', 'h2x3'], ['2026-12-15', 'esnack', 'hhours'], ['2026-12-16', 'ehalf', 'hbal'], ['2026-12-17', 'elunch', 'hblocks2'],
+    ['2026-12-18', 'e3', 'h23'], ['2026-12-19', 'ehrs3', 'hbook'], ['2026-12-20', 'e34', 'hhours'],
+  ];
+  const title = (list, id) => list.filter((m) => m.id === id)[0].t;
+  const shown = [];
+  for (let i = 0; i < SEQ.length; i++) {
+    const p = await page.context().newPage();
+    p.on('pageerror', (e) => { errors.push(e.message); });
+    await open(p, SEQ[i][0]);
+    const ex = p.locator('#tExtras .ex-i');
+    await expect(ex.nth(0).locator('.m-t'), SEQ[i][0] + ': a leve').toHaveText(title(C.MISSIONS_EASY, SEQ[i][1]));
+    await expect(ex.nth(1).locator('.m-t'), SEQ[i][0] + ': a ousada').toHaveText(title(C.MISSIONS_HARD, SEQ[i][2]));
+    shown.push([await ex.nth(0).locator('.m-t').innerText(), await ex.nth(1).locator('.m-t').innerText()]);
+    await p.close();
+  }
+  expect(shown[1][0], '13/12 ainda é a regra antiga: a leve é a mesma de 12/12').toBe(shown[0][0]);
+  for (let i = 2; i < SEQ.length; i++) {
+    expect(shown[i][0], SEQ[i][0] + ': a leve não repete a de ontem').not.toBe(shown[i - 1][0]);
+    expect(shown[i][1], SEQ[i][0] + ': a ousada não repete a de ontem').not.toBe(shown[i - 1][1]);
+  }
+});
+
 test('desafio vencido e guardado: a linha segue vencida, com o total, mesmo sem nenhum dia contado agora; a Jornada conta a semana e o mês', async ({ page }) => {
   await open(page, SEMANA, { medals: true, challenges: [['w', 0], ['m', 0]] }); // vencidos antes (e os registros daqueles dias, apagados)
   const w = C.weekGoal(clean(), SEMANA), m = C.monthGoal(clean(), SEMANA), rows = page.locator('#tChallenges .ch-i');

@@ -418,11 +418,11 @@ test('o desafio do mês da turma fica só na aba Amigos, depois do da semana, co
   await expect(row.locator('.m-ico')).toHaveText('⚓');
   await expect(row.locator('.m-t')).toHaveText('Turma firme');
   await expect(row.locator('.m-d')).toHaveText('Pelo menos 2 das 3 pessoas batem a meta em pelo menos 17 dias deste mês');
-  await expect(row.locator('.ch-f span').nth(0)).toHaveText('1 de 2 pessoas');
+  await expect(row.locator('.ch-f span').nth(0)).toHaveText('10 de 17 dias'); // 1.14.1: em dias, os da pessoa que decide (a 2ª mais adiantada de 3: o Caio, com 10; a Bia tem 20 e eu, 3)
   await expect(row.locator('.ch-f span').nth(1)).toHaveText('Termina em 14 dias');
   await expect(bar).toHaveAttribute('aria-label', 'Progresso do desafio do mês da turma');
-  await expect(bar).toHaveAttribute('aria-valuenow', '50');
-  await expect(bar).toHaveAttribute('aria-valuetext', '1 de 2 pessoas');
+  await expect(bar).toHaveAttribute('aria-valuenow', '59'); // 10 de 17
+  await expect(bar).toHaveAttribute('aria-valuetext', '10 de 17 dias');
   await expect(row).not.toHaveClass(/\b(done|wait)\b/);
   await expect(card.locator('.card-h small')).toHaveText('3 pessoas'); // o cabeçalho segue contando as pessoas da semana
   const ys = await card.locator('.crw').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
@@ -430,7 +430,7 @@ test('o desafio do mês da turma fica só na aba Amigos, depois do da semana, co
   // o Caio abre o app e o perfil dele passa a dizer 18 dias: a conta fecha, e falta só eu bater mais um dia dos 4 que a vitória pede de mim
   await page.evaluate((u) => window.__fake.person(u, { mm: 18 }), UID.caio);
   await expect(row).toHaveClass(/\bwait\b/);
-  await expect(row.locator('.ch-f span').nth(0)).toHaveText('2 de 2 pessoas');
+  await expect(row.locator('.ch-f span').nth(0)).toHaveText('17 de 17 dias');
   await expect(row.locator('.ch-f span').nth(1)).toHaveText('Falta você: mais 1 dia');
   await expect(bar).toHaveAttribute('aria-valuenow', '100');
   await page.waitForTimeout(800);
@@ -447,7 +447,7 @@ test('quem ainda usa um app sem os dias do mês fica fora da conta do mês, e se
   await expect(card.locator('.card-h small')).toHaveText('3 pessoas'); // a semana: eu, a Bia e o Caio
   const row = monthRow(page);
   await expect(row.locator('.m-d')).toHaveText('As 2 pessoas batem a meta em pelo menos 17 dias deste mês'); // o mês: só eu e a Bia
-  await expect(row.locator('.ch-f span').nth(0)).toHaveText('1 de 2 pessoas');
+  await expect(row.locator('.ch-f span').nth(0)).toHaveText('3 de 17 dias'); // as 2 pessoas precisam dos 17 dias: vale a que está atrás (eu, com 3)
   // a Bia também fica sem a conta do mês (app antigo): sobra só eu, não há turma do mês, e fica a linha da semana
   await page.evaluate((u) => window.__fake.person(u, { mm: null, mp: null }), UID.bia);
   await expect(card.locator('.crw')).toHaveCount(1);
@@ -463,7 +463,7 @@ test('"Falta você" diz quantos dias do mês ainda faltam dos 4 que a vitória p
   await tabF(page).click();
   await expect(monthRow(page)).toHaveClass(/\bwait\b/);
   await expect(monthRow(page).locator('.ch-f span').nth(1)).toHaveText('Falta você: mais 3 dias');
-  await expect(monthRow(page).locator('.ch-f span').nth(0)).toHaveText('2 de 2 pessoas');
+  await expect(monthRow(page).locator('.ch-f span').nth(0)).toHaveText('17 de 17 dias');
   const p2 = await another(page);
   await openAt(p2, DEC17, friends, { rows: [HIT(2), HIT(1)], todayMl: 900, medals: except(['cw1']) }); // eu: 2 dias (15 e 16)
   await tabF(p2).click();
@@ -508,7 +508,7 @@ test('quando o dia que completa os 4 chega, a festa traz o desafio do mês e a m
   await expect(row).toHaveClass(/\bdone\b/);
   await expect(row).not.toHaveClass(/\bwait\b/);
   await expect(row.locator('.m-k')).toHaveText('Deste mês · vencido ✓');
-  await expect(row.locator('.ch-f span').nth(0)).toHaveText('2 de 2 pessoas');
+  await expect(row.locator('.ch-f span').nth(0)).toHaveText('17 de 17 dias');
   await expect(row.locator('.ch-f span').nth(1)).toHaveText('Vencido 🎉');
   await expect(row.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '100');
   await page.evaluate((u) => window.__fake.person(u, { mm: 5 }), UID.bia);
@@ -559,12 +559,12 @@ test('a vitória do mês que chega pelo perfil de um amigo, sem eu beber nada, t
 });
 
 // as quatro regras, cada uma no mês em que o app a sorteia (a data decide, igual para todo mundo); no dia 15, com a mesma turma: eu com 2 dias, a Bia com 20 e o Caio com 10
-// [dia, id, emoji, título, descrição, o andamento, o % da barra, o prazo]
+// [dia, id, emoji, título, descrição, o andamento, o % da barra, o prazo]. Desde a 1.14.1 as três regras que contam pessoas andam em DIAS (os da pessoa que decide a vitória: a 2ª mais adiantada de 3, ou a 3ª em "Quase todos")
 const MONTH_RULES = [
-  ['2026-12-15', 'mmost', '⚓', 'Turma firme', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 17 dias deste mês', '1 de 2 pessoas', '50', 'Termina em 16 dias'],
-  ['2027-01-15', 'mnear', '🚢', 'Quase todos a bordo', 'Cada pessoa da turma bate a meta em pelo menos 14 dias deste mês', '1 de 3 pessoas', '33', 'Termina em 16 dias'],
+  ['2026-12-15', 'mmost', '⚓', 'Turma firme', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 17 dias deste mês', '10 de 17 dias', '59', 'Termina em 16 dias'],
+  ['2027-01-15', 'mnear', '🚢', 'Quase todos a bordo', 'Cada pessoa da turma bate a meta em pelo menos 14 dias deste mês', '2 de 14 dias', '14', 'Termina em 16 dias'],
   ['2027-03-15', 'mtotal', '🌊', 'Maré do mês', 'Juntos, a turma bate a meta 54 vezes neste mês: 18 por pessoa, em média', '32 de 54 metas', '59', 'Termina em 16 dias'],
-  ['2027-04-15', 'mhalf', '💪', 'Ritmo forte', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 20 dias deste mês', '1 de 2 pessoas', '50', 'Termina em 15 dias'],
+  ['2027-04-15', 'mhalf', '💪', 'Ritmo forte', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 20 dias deste mês', '10 de 20 dias', '50', 'Termina em 15 dias'],
 ];
 for (const m of MONTH_RULES) {
   test('o desafio do mês "' + m[1] + '" (' + m[3] + '): o texto, a conta, a barra e o prazo na aba Amigos', async ({ page }) => {
@@ -599,7 +599,7 @@ test('o mês já vencido fica vencido: a linha diz "vencido", nenhuma festa repe
   await expect(row).toHaveClass(/\bdone\b/);
   await expect(row.locator('.m-k')).toHaveText('Deste mês · vencido ✓');
   await expect(row.locator('.m-t')).toHaveText('Turma firme');
-  await expect(row.locator('.ch-f span').nth(0)).toHaveText('2 de 2 pessoas');
+  await expect(row.locator('.ch-f span').nth(0)).toHaveText('17 de 17 dias');
   await expect(row.locator('.ch-f span').nth(1)).toHaveText('Vencido 🎉');
   await expect(row.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '100');
   await page.waitForTimeout(1200);
@@ -809,6 +809,8 @@ async function monthLook(pg, info, id, scheme, extra) {
   await expect(row.locator('.m-t')).toHaveText(C.CREW_MONTHLY.find((c) => c.id === id).t);
   await expect(row.locator('.m-k')).toHaveText(done ? 'Deste mês · vencido ✓' : 'Deste mês');
   await expect(row.locator('.ch-f span').nth(1)).toHaveText(done ? 'Vencido 🎉' : 'Falta você: mais 4 dias');
+  const kd = C.CREW_MONTHLY.find((c) => c.id === id).k; // 1.14.1: as regras de pessoas andam em dias (com a conta fechada, todos os dias pedidos: "17 de 17 dias"); a Maré do mês segue em metas
+  if (kd) await expect(row.locator('.ch-f span').nth(0)).toHaveText(kd(+last.slice(8)) + ' de ' + kd(+last.slice(8)) + ' dias');
   const x = await fits(pg, '.crw-c');
   expect(x.over, 'rolagem lateral em Amigos (' + tag + ')').toBeLessThanOrEqual(0);
   expect(x.bad, 'blocos fora do cartão em Amigos (' + tag + ')').toEqual([]);

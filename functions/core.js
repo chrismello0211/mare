@@ -319,16 +319,53 @@ export const MISSIONS_HARD = [
 // O hash acima é linear: datas seguidas (e baralhos de ids parecidos) dão números parecidos, e o sorteio sairia em sequência. Este misturador (o final do MurmurHash3) espalha.
 const mix32 = (h) => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return h >>> 0; };
 const rnd = (s) => mix32(hash(s));
-// Sorteio pela data, sem repetir a família das missões já escolhidas (se um dia nada sobrar, vale qualquer uma)
-const tierPick = (pool, k, tag, taken) => {
+// Sorteio pela data, sem repetir a família das missões já escolhidas (se um dia nada sobrar, vale qualquer uma).
+// 1.14.1: `recent` = os ids que esta mesma missão (a leve ou a ousada) teve nos últimos dias (o de ontem primeiro); eles saem do sorteio. A família manda: se ela deixar só repetidas, vale
+// qualquer uma menos a de ontem, e só em último caso (nunca acontece com as listas de hoje: tests/missions-chain.test.js confere os três anos seguintes) a de ontem.
+const tierPick = (pool, k, tag, taken, recent) => {
   let ok = pool.filter((m) => taken.indexOf(m.f) < 0);
   if (!ok.length) ok = pool;
+  if (recent) {
+    const fresh = ok.filter((m) => recent.indexOf(m.id) < 0), other = ok.filter((m) => m.id !== recent[0]);
+    ok = fresh.length ? fresh : other.length ? other : ok;
+  }
   return ok[rnd(k + ':' + tag) % ok.length];
 };
+// A leve e a ousada de um dia como sempre foram (a regra da 1.10.0 à 1.14.0): só a data e a família da missão do dia. Vale antes da estreia da trava (NOREPEAT_FROM) e para além do alcance dela (CHAIN_DAYS).
+const legacyTiers = (k, main) => {
+  const easy = tierPick(poolAt(MISSIONS_EASY, k), k, 'e', [main.f]);
+  return { easy: easy, hard: tierPick(poolAt(MISSIONS_HARD, k), k, 'h', [main.f, easy.f]) };
+};
+// 1.14.1: a leve e a ousada de hoje não repetem as dos 3 dias anteriores (até aqui o sorteio só olhava a data e, uns 5 dias em cada 100 na leve e 3 em 100 na ousada, o dia seguinte caía na mesma de ontem).
+// Como cada dia depende dos anteriores, o sorteio virou uma corrente: do dia da estreia (NOREPEAT_FROM) para a frente, cada dia sai do sorteio de sempre (a mesma data, a mesma família), só que sem as
+// missões dos NOREPEAT_DAYS dias de antes. Os dias de antes da estreia (inclusive os 3 que a corrente consulta) seguem a regra antiga, então nada do que já passou muda (tests/fixtures + tests/missions-chain.test.js).
+// A missão do dia (`main`) não muda: são só 5 e a regra dela é outra. Quem tiver a versão antiga ainda vê o sorteio antigo; os dois lados batem de novo assim que o celular atualiza.
+// Como a corrente é uma conta de dia a dia, ela guarda o que já calculou (o próximo dia custa uma conta só). A guarda vale para a lista de entradas de agora: se alguém trocar o conteúdo das listas
+// (um teste faz isso), ela recomeça do zero. Para além de CHAIN_DAYS dias da estreia (cerca de 10 anos, um relógio de celular maluco) volta a regra antiga: o custo da conta fica sempre pequeno.
+// Entrada nova das listas segue a regra de sempre (só no fim, com `since` no futuro): ela só muda a corrente a partir da estreia dela.
+export const NOREPEAT_FROM = '2026-12-14'; // segunda-feira, 4 dias depois da publicação
+export const NOREPEAT_DAYS = 3;
+const CHAIN_DAYS = 3660, CHAIN_END = addDays(NOREPEAT_FROM, CHAIN_DAYS);
+let CHAIN = { sig: '', at: {} };
+const poolSig = () => MISSIONS_EASY.concat(MISSIONS_HARD).map((m) => m.id + ':' + m.f + ':' + (m.since || '')).join();
+function chainDay(d, at) {
+  const main = missionFor(d), re = [], rh = [];
+  for (let j = 1; j <= NOREPEAT_DAYS; j++) { const p = addDays(d, -j), t = p >= NOREPEAT_FROM ? at[p] : legacyTiers(p, missionFor(p)); re.push(t.easy.id); rh.push(t.hard.id); }
+  const easy = tierPick(poolAt(MISSIONS_EASY, d), d, 'e', [main.f], re);
+  return { easy: easy, hard: tierPick(poolAt(MISSIONS_HARD, d), d, 'h', [main.f, easy.f], rh) };
+}
+function chainOf(k) {
+  const sig = poolSig();
+  if (CHAIN.sig !== sig) CHAIN = { sig: sig, at: {} };
+  const at = CHAIN.at, todo = [];
+  for (let d = k; d >= NOREPEAT_FROM && !at[d]; d = addDays(d, -1)) todo.push(d); // de k para trás até um dia que já está guardado (ou a estreia)
+  for (let i = todo.length - 1; i >= 0; i--) at[todo[i]] = chainDay(todo[i], at); // e de lá para a frente, um dia de cada vez
+  return at[k];
+}
 // As três missões do dia k: { main: a de sempre, easy: a leve, hard: a ousada }
 export function missionsOf(k) {
-  const main = missionFor(k), easy = tierPick(poolAt(MISSIONS_EASY, k), k, 'e', [main.f]), hard = tierPick(poolAt(MISSIONS_HARD, k), k, 'h', [main.f, easy.f]);
-  return { main: main, easy: easy, hard: hard };
+  const main = missionFor(k), t = k >= NOREPEAT_FROM && k <= CHAIN_END ? chainOf(k) : legacyTiers(k, main);
+  return { main: main, easy: t.easy, hard: t.hard };
 }
 // Quanto da missão m (a leve ou a ousada) o dia já cumpriu: 0 a 1
 export const tierProgress = (m, day, goal) => Math.min(1, m.p((day && day.entries) || [], goal || 2000));
@@ -635,29 +672,33 @@ export const CREW_MONTH_MINE = 4; // dias do mês em que eu preciso ter batido a
 const MF = { total: 0.58, most: 0.55, near: 0.45, half: 0.65 }; // a fração dos dias do mês que cada regra pede (calibrada por simulação: decisão 7 da Parte 23)
 const mneed = (f, D) => Math.round(f * D);
 const countsAt = (cs, k) => cs.filter((c) => c >= k).length; // quantas pessoas bateram a meta em pelo menos k dias do mês
+// 1.14.1: as regras que contam pessoas (todas menos a Maré do mês) levam `k(D)` = os dias do mês que cada pessoa precisa ter na meta. Com ele a barra e o texto da linha andam em DIAS desde o dia 1, em vez de ficarem
+// em "0 de 3 pessoas" até alguém chegar lá (o mais cedo possível é o dia 14, 17 ou 20, conforme a regra): vale a pessoa que decide a vitória, a `need`-ésima mais adiantada da turma (a 3ª, numa turma de 4).
 export const CREW_MONTHLY = [
   { id: 'mtotal', e: '🌊', t: 'Maré do mês', unit: 'metas',
     d: (n, D) => 'Juntos, a turma bate a meta ' + n * mneed(MF.total, D) + ' vezes neste mês: ' + mneed(MF.total, D) + ' por pessoa, em média',
     calc: (cs, D) => ({ have: cs.reduce((s, c) => s + c, 0), need: cs.length * mneed(MF.total, D) }) },
-  { id: 'mmost', e: '⚓', t: 'Turma firme', unit: 'pessoas',
+  { id: 'mmost', e: '⚓', t: 'Turma firme', unit: 'pessoas', k: (D) => mneed(MF.most, D),
     d: (n, D) => (mostOf(n) === n ? 'As ' + n + ' pessoas batem' : 'Pelo menos ' + mostOf(n) + ' das ' + n + ' pessoas batem') + ' a meta em pelo menos ' + mneed(MF.most, D) + ' dias deste mês',
     calc: (cs, D) => ({ have: countsAt(cs, mneed(MF.most, D)), need: mostOf(cs.length) }) },
-  { id: 'mnear', e: '🚢', t: 'Quase todos a bordo', unit: 'pessoas',
+  { id: 'mnear', e: '🚢', t: 'Quase todos a bordo', unit: 'pessoas', k: (D) => mneed(MF.near, D),
     d: (n, D) => (nearAll(n) === n ? 'Cada pessoa da turma bate' : 'Pelo menos ' + nearAll(n) + ' das ' + n + ' pessoas batem') + ' a meta em pelo menos ' + mneed(MF.near, D) + ' dias deste mês',
     calc: (cs, D) => ({ have: countsAt(cs, mneed(MF.near, D)), need: nearAll(cs.length) }) },
-  { id: 'mhalf', e: '💪', t: 'Ritmo forte', unit: 'pessoas',
+  { id: 'mhalf', e: '💪', t: 'Ritmo forte', unit: 'pessoas', k: (D) => mneed(MF.half, D),
     d: (n, D) => (halfOf(n) === n ? 'As ' + n + ' pessoas batem' : 'Pelo menos ' + halfOf(n) + ' das ' + n + ' pessoas batem') + ' a meta em pelo menos ' + mneed(MF.half, D) + ' dias deste mês',
     calc: (cs, D) => ({ have: countsAt(cs, mneed(MF.half, D)), need: halfOf(cs.length) }) },
 ];
 // O desafio da turma do mês ym ('AAAA-MM'), visto de today (um dia desse mês ou, nos primeiros dias do mês seguinte, o mês que acabou de fechar). counts = uma conta por pessoa (os dias do mês em que bateu a meta),
-// a minha primeiro. Devolve o mesmo que crewInfo (c, key = ym, n, text, unit, have, need, mine, ready, done, waiting, pct, at, toEnd), mais D (os dias do mês). null se a turma tem menos de 2 pessoas ou o mês é anterior a CREW_MONTH_FROM.
+// a minha primeiro. Devolve o mesmo que crewInfo (c, key = ym, n, text, unit, have, need, mine, ready, done, waiting, pct, at, toEnd), mais D (os dias do mês) e days e daysNeed (o andamento em dias, 1.14.1). null se a turma tem menos de 2 pessoas ou o mês é anterior a CREW_MONTH_FROM.
 export function crewMonthInfo(S, counts, ym, today) {
   const n = counts.length;
   if (n < 2 || ym < CREW_MONTH_FROM) return null;
   const D = +monthEnd(ym + '-01').slice(8), c = deckPick(CREW_MONTHLY, monthNo(ym), 'cm', monthNo), at = +(S.crewWon || {})[ym] || 0;
   const r = c.calc(counts, D), mine = counts[0], ready = r.have >= r.need, done = at > 0 || (ready && mine >= CREW_MONTH_MINE);
-  return { c: c, key: ym, n: n, D: D, text: c.d(n, D), unit: c.unit, have: r.have, need: r.need, mine: mine, ready: ready, done: done, waiting: !done && ready,
-    pct: done || ready ? 100 : Math.min(99, Math.round((r.have / r.need) * 100)), at: at, toEnd: Math.max(0, dnum(ym + '-' + pad(D)) - dnum(today)) };
+  // o andamento em dias (1.14.1): daysNeed = os dias que cada pessoa precisa (0 na Maré do mês, que já anda em metas) e days = os da pessoa que decide a vitória, no máximo daysNeed
+  const dn = c.k ? c.k(D) : 0, days = dn ? Math.min(dn, counts.slice().sort((a, b) => b - a)[Math.max(0, r.need - 1)] || 0) : 0;
+  return { c: c, key: ym, n: n, D: D, text: c.d(n, D), unit: c.unit, have: r.have, need: r.need, days: days, daysNeed: dn, mine: mine, ready: ready, done: done, waiting: !done && ready,
+    pct: done || ready ? 100 : Math.min(99, Math.round(dn ? (days / dn) * 100 : (r.have / r.need) * 100)), at: at, toEnd: Math.max(0, dnum(ym + '-' + pad(D)) - dnum(today)) };
 }
 // O desafio da turma da semana que começa em mon (uma segunda-feira), visto de today (um dia dessa semana, ou o dia seguinte a ela): { c, key (mon), n (pessoas na conta), text, unit, have, need,
 // mine (os dias em que EU bati a meta nesta semana), ready (a turma já cumpriu a conta), done (guardado, ou cumprido e eu também bati a meta em algum dia: é "a turma", mas quem não bebeu nada

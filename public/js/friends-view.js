@@ -85,7 +85,9 @@ const crewBar = (id, p, label, text) => '<div class="bar" role="progressbar" ari
 // A linha do desafio (g = crewGoal), a mesma na tela Hoje (xb = a barra de lá, que cresce a partir do valor de antes) e na aba Amigos (label = o rótulo pequeno de cima)
 export function crewRowHTML(g, xb, label) {
   if (!g) return '';
-  const have = g.done ? g.need : Math.min(g.have, g.need), txt = have + ' de ' + g.need + ' ' + g.unit;
+  // no mês, nas regras que contam pessoas (g.daysNeed > 0), o andamento é em DIAS (1.14.1): os da pessoa que decide a vitória, a 3ª mais adiantada numa turma de 4; assim a barra anda desde o dia 1,
+  // em vez de ficar em "0 de 3 pessoas" até alguém chegar nos 14, 17 ou 20 dias. A Maré do mês (em metas) e as da semana seguem como antes
+  const have = g.done ? g.need : Math.min(g.have, g.need), txt = g.D && g.daysNeed ? (g.done ? g.daysNeed : g.days) + ' de ' + g.daysNeed + ' dias' : have + ' de ' + g.need + ' ' + g.unit;
   // no mês (g.D = os dias do mês) o que falta é bater a meta em alguns dias (CREW_MONTH_MINE), não em um só: o texto é curto de propósito (cabe numa tela de 280 px)
   const say = g.done ? 'Vencido 🎉' : g.waiting ? (g.D ? 'Falta você: mais ' + plural(CREW_MONTH_MINE - g.mine, 'dia', 'dias') : 'Falta só você bater a meta') : endsIn(g.toEnd);
   return '<li class="ex-i ch-i crw' + (g.done ? ' done' : '') + (g.waiting ? ' wait' : '') + '"><div class="m-ico" aria-hidden="true">' + g.c.e + '</div><div class="m-body"><span class="m-k">' + (label || 'Desafio da turma') +
@@ -431,7 +433,7 @@ export function crewSig() {
 // O mesmo para a linha do mês (só a aba Amigos a mostra, então só a assinatura dela a leva)
 export function crewMonthSig() {
   const g = crewMonthGoal(S, SOC.st.friends, today());
-  return g ? [g.key, g.c.id, g.n, g.have, g.need, g.mine, g.done, g.waiting].join() : '';
+  return g ? [g.key, g.c.id, g.n, g.have, g.need, g.days, g.mine, g.done, g.waiting].join() : '';
 }
 // Assinatura do que a aba mostra: o app só redesenha quando ela muda (um amigo atualizar o perfil não faz a tela piscar à toa)
 export function friendsSig() {

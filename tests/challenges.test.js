@@ -1226,11 +1226,16 @@ describe('a leva da 1.13.0 não muda o passado: a foto das escolhas da 1.12.0', 
     expect(C.CREW_CHALLENGES.slice(0, fx.crewIds.length).map((c) => c.id)).toEqual(fx.crewIds);
     expect([fx.easy.length, fx.hard.length, fx.weekly.length, fx.monthly.length, fx.crewIds.length]).toEqual([13, 14, 18, 16, 6]);
   });
-  it('as missões de cada dia, de 16/11/2026 até a véspera da estreia das novas (20/12), saem como na 1.12.0 (35 dias)', () => {
+  it('as missões de cada dia, de 16/11/2026 até a véspera da estreia das novas (20/12), saem como na 1.12.0 (35 dias; de 14/12 em diante a leve e a ousada seguem a trava da 1.14.1, que tem a foto dela)', () => {
     const bad = [];
-    let i = 0;
-    for (let k = fx.days.from; k <= fx.days.to; k = C.addDays(k, 1), i++) { const t = C.missionsOf(k); if (t.easy.id !== fx.easy[at(fx.days.e, i)] || t.hard.id !== fx.hard[at(fx.days.h, i)]) bad.push(k); }
+    let i = 0, cmp = 0;
+    for (let k = fx.days.from; k <= fx.days.to; k = C.addDays(k, 1), i++) {
+      if (k >= C.NOREPEAT_FROM) continue; // 1.14.1: daqui em diante a leve e a ousada não repetem as dos 3 dias anteriores (tests/missions-chain.test.js e picks-1.14.1.json); a missão do dia segue igual
+      cmp++;
+      const t = C.missionsOf(k); if (t.easy.id !== fx.easy[at(fx.days.e, i)] || t.hard.id !== fx.hard[at(fx.days.h, i)]) bad.push(k);
+    }
     expect(bad).toEqual([]);
+    expect(cmp).toBe(28); // de 16/11 a 13/12
     expect([i, fx.days.e.length, fx.days.h.length]).toEqual([35, 35, 35]);
     expect(C.addDays(fx.days.to, 1)).toBe(firstAfter(C.MISSIONS_EASY.concat(C.MISSIONS_HARD), fx.days.to)); // a foto vai até a véspera da primeira estreia da 1.13.0
   });
@@ -1520,11 +1525,16 @@ describe('a leva da 1.14.0 não muda o passado: a foto das escolhas da 1.13.0', 
     expect(C.CREW_MONTHLY.slice(0, fx.crewMonthly.length).map((c) => c.id)).toEqual(fx.crewMonthly);
     expect([fx.easy.length, fx.hard.length, fx.weekly.length, fx.monthly.length, fx.crewIds.length, fx.crewMonthly.length]).toEqual([16, 17, 22, 20, 10, 4]);
   });
-  it('as missões de cada dia, de 16/11/2026 até a véspera da estreia das novas (3/1/2027), saem como na 1.13.0 (49 dias)', () => {
+  it('as missões de cada dia, de 16/11/2026 até a véspera da estreia das novas (3/1/2027), saem como na 1.13.0 (49 dias; de 14/12 em diante a leve e a ousada seguem a trava da 1.14.1, que tem a foto dela)', () => {
     const bad = [];
-    let i = 0;
-    for (let k = fx.days.from; k <= fx.days.to; k = C.addDays(k, 1), i++) { const t = C.missionsOf(k); if (t.easy.id !== fx.easy[at(fx.days.e, i)] || t.hard.id !== fx.hard[at(fx.days.h, i)]) bad.push(k); }
+    let i = 0, cmp = 0;
+    for (let k = fx.days.from; k <= fx.days.to; k = C.addDays(k, 1), i++) {
+      if (k >= C.NOREPEAT_FROM) continue; // 1.14.1: daqui em diante a leve e a ousada não repetem as dos 3 dias anteriores (tests/missions-chain.test.js e picks-1.14.1.json); a missão do dia segue igual
+      cmp++;
+      const t = C.missionsOf(k); if (t.easy.id !== fx.easy[at(fx.days.e, i)] || t.hard.id !== fx.hard[at(fx.days.h, i)]) bad.push(k);
+    }
     expect(bad).toEqual([]);
+    expect(cmp).toBe(28); // de 16/11 a 13/12
     expect([i, fx.days.e.length, fx.days.h.length]).toEqual([49, 49, 49]);
     expect(C.addDays(fx.days.to, 1)).toBe(firstAfter(C.MISSIONS_EASY.concat(C.MISSIONS_HARD), fx.days.to)); // a foto vai até a véspera da primeira estreia da 1.14.0
   });

@@ -185,7 +185,7 @@ describe('crewMonthInfo: a conta do mês', () => {
     const win = C.crewMonthInfo(S0(), [k, k, 0], ym, today);
     expect(win).toMatchObject({ have: 2, need: 2, mine: k, ready: true, done: true, waiting: false, pct: 100, at: 0 });
     const edge = C.crewMonthInfo(S0(), [k, k - 1, 0], ym, today); // só 1 de 2 no limite
-    expect(edge).toMatchObject({ have: 1, need: 2, ready: false, done: false, waiting: false, pct: 50 });
+    expect(edge).toMatchObject({ have: 1, need: 2, ready: false, done: false, waiting: false, days: k - 1, daysNeed: k, pct: Math.round(((k - 1) / k) * 100) }); // 1.14.1: a barra anda em dias (era 50%, 1 de 2 pessoas)
     const four = C.crewMonthInfo(S0(), [4, k, k], ym, today); // eu bati em 4 dias: basta (CREW_MONTH_MINE)
     expect(four).toMatchObject({ have: 2, need: 2, mine: 4, ready: true, done: true, waiting: false });
     const wait = C.crewMonthInfo(S0(), [3, k, k], ym, today); // a turma fechou e eu só bati em 3 dias
@@ -202,6 +202,65 @@ describe('crewMonthInfo: a conta do mês', () => {
     expect(r.pct).toBe(99); // …e a barra espera a conta fechar de verdade
     g[n - 1] = per;
     expect(C.crewMonthInfo(S0(), g, ym, today)).toMatchObject({ have: n * per, ready: true, done: true, pct: 100 });
+  });
+  // 1.14.1: o andamento em DIAS. Antes, "Turma firme" ficava em "0 de 3 pessoas" e com a barra vazia até a 3ª pessoa chegar a 17 dias (dia 17, no mínimo): parecia que nada contava
+  it('o andamento em dias: as regras que contam pessoas levam k(D) (os dias que cada pessoa precisa) e a lista não muda; a Maré do mês não leva', () => {
+    expect(C.CREW_MONTHLY.map((c) => typeof c.k)).toEqual(['undefined', 'function', 'function', 'function']);
+    [28, 29, 30, 31].forEach((D) => { expect([Y('mmost').k(D), Y('mnear').k(D), Y('mhalf').k(D)], D + ' dias').toEqual([TH[D].most, TH[D].near, TH[D].half]); });
+    // o texto da regra e o k(D) dizem os mesmos dias
+    [28, 29, 30, 31].forEach((D) => ['mmost', 'mnear', 'mhalf'].forEach((id) => expect(Y(id).d(4, D), id + ' ' + D).toContain('em pelo menos ' + Y(id).k(D) + ' dias deste mês')));
+  });
+  it('o caso do print de 10/12/2026 (4 pessoas, Turma firme): os 3 amigos com 10 de 10 dias mostram 10 de 17 dias e 59%, não "0 de 3"', () => {
+    const g = C.crewMonthInfo(S0(), [4, 10, 10, 10], '2026-12', '2026-12-10');
+    expect(g.c.id).toBe('mmost');
+    expect(g).toMatchObject({ n: 4, D: 31, have: 0, need: 3, days: 10, daysNeed: 17, pct: 59, ready: false, done: false, waiting: false, toEnd: 21 });
+    expect(g.text).toBe('Pelo menos 3 das 4 pessoas batem a meta em pelo menos 17 dias deste mês');
+    expect(C.crewMonthInfo(S0(), [4, 16, 16, 16], '2026-12', '2026-12-16')).toMatchObject({ have: 0, days: 16, daysNeed: 17, pct: 94, ready: false }); // véspera: ainda falta 1 dia
+    expect(C.crewMonthInfo(S0(), [5, 17, 17, 17], '2026-12', '2026-12-17')).toMatchObject({ have: 3, days: 17, daysNeed: 17, pct: 100, ready: true, done: true }); // dia 17: fecha
+    expect(C.crewMonthInfo(S0(), [3, 17, 17, 17], '2026-12', '2026-12-17')).toMatchObject({ days: 17, daysNeed: 17, pct: 100, ready: true, done: false, waiting: true }); // fechou e falta eu
+  });
+  it('days é o de quem decide a vitória (a need-ésima pessoa mais adiantada, eu contando), no máximo daysNeed; só chega a daysNeed quando a conta fecha (ready); a barra segue days', () => {
+    ['mmost', 'mnear', 'mhalf'].forEach((id) => {
+      const ym = ymOf(id);
+      [28, 29, 30, 31].forEach(() => {
+        const D = daysOf(ym), k = Y(id).k(D);
+        for (let n = 2; n <= 12; n++) {
+          const need = Y(id).calc(people(n, n, 0, 0), D).need;
+          // uma conta qualquer, sem ordem: a need-ésima maior é a que decide
+          const cs = []; for (let i = 0; i < n; i++) cs.push((i * 7 + 3) % (D + 1));
+          const sorted = cs.slice().sort((a, b) => b - a);
+          const g = C.crewMonthInfo(S0(), cs, ym, ym + '-' + pad(D));
+          expect(g.daysNeed, id + ' ' + n).toBe(k);
+          expect(g.days, id + ' ' + n).toBe(Math.min(k, sorted[need - 1]));
+          expect(g.days <= g.daysNeed, id).toBe(true);
+          expect(g.days === g.daysNeed, id + ' ' + n + ' ' + cs.join()).toBe(g.ready);
+          expect(g.pct, id + ' ' + n).toBe(g.ready ? 100 : Math.min(99, Math.round((g.days / k) * 100)));
+        }
+      });
+    });
+  });
+  it('a barra em dias só anda para a frente: um dia a mais para qualquer pessoa nunca baixa days nem pct (turmas de 2 a 12 pessoas, os quatro tamanhos de mês)', () => {
+    ['mmost', 'mnear', 'mhalf'].forEach((id) => {
+      const ym = ymOf(id), D = daysOf(ym);
+      for (let n = 2; n <= 12; n++) {
+        const cs = people(n, n, 0, 0);
+        let prev = C.crewMonthInfo(S0(), cs, ym, ym + '-' + pad(D));
+        for (let step = 0; step < n * D; step++) {
+          cs[step % n] = Math.min(D, cs[step % n] + 1);
+          const now = C.crewMonthInfo(S0(), cs, ym, ym + '-' + pad(D));
+          expect(now.days >= prev.days && now.pct >= prev.pct && now.have >= prev.have, id + ' ' + n + ' passo ' + step).toBe(true);
+          prev = now;
+        }
+        expect(prev).toMatchObject({ days: Y(id).k(D), pct: 100, ready: true }); // com todos no mês cheio fecha
+      }
+    });
+  });
+  it('a Maré do mês segue em metas (days e daysNeed em 0) e a barra segue have/need; a vitória guardada mostra tudo cheio mesmo sem a conta', () => {
+    const ym = ymOf('mtotal'), D = daysOf(ym), per = TH[D].total;
+    const g = C.crewMonthInfo(S0(), [per, 0, 0], ym, ym + '-15');
+    expect(g).toMatchObject({ days: 0, daysNeed: 0, unit: 'metas', have: per, need: 3 * per, pct: Math.round(100 / 3) });
+    const ym2 = ymOf('mnear'), S = S0(); S.crewWon[ym2] = 5;
+    expect(C.crewMonthInfo(S, [0, 0, 0], ym2, ym2 + '-10')).toMatchObject({ done: true, days: 0, pct: 100 }); // guardada: a tela mostra daysNeed de daysNeed (a vitória não some)
   });
   it('guardada, a vitória fica (e vale o instante guardado) mesmo que a conta mude depois: apagar registros ou um amigo sair não a desfaz', () => {
     const ym = ymOf('mnear'), S = S0();

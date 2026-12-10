@@ -400,9 +400,15 @@ E.suite('sendWeekly: "resumo da semana da turma" (domingo, 19h, no relógio de c
     const first = await pass(JAN3, JAN3_AT), second = await pass('2027-01-10', Date.UTC(2027, 0, 10, 22, 30, 0));
     first.bodies.forEach((b) => expect(b).toBe(BODY(4, 1, null, 'Turma firme', 'dezembro')));
     second.bodies.forEach((b) => expect(b).toBe(BODY(4, 1))); // o segundo domingo: o mesmo aviso, sem a frase
-    expect(first.paths).toEqual(second.paths); // os mesmos documentos abertos, com ou sem a frase do mês
-    const reads = first.paths.filter((x) => x.indexOf('profiles/') === 0);
-    expect(Array.from(new Set(reads)).sort()).toEqual(four.map((u) => 'profiles/' + u).sort()); // todo perfil da turma foi lido, e só eles (o de fora, não)
+    // Os mesmos documentos abertos, com ou sem a frase do mês. Os perfis são a exceção só na CONTAGEM (nos documentos, não): as quatro pessoas recebem ao mesmo tempo e cada uma pede os perfis que a cópia da rodada ainda não tem,
+    // então quantas pedem antes de a cópia encher (3 ou 4) muda de uma rodada para outra, com ou sem a frase. Comparar as listas inteiras fazia este teste falhar em uma rodada de cada quatro, mais ou menos (já falhava na 1.14.0; foi achado na verificação da 1.14.1):
+    // confere-se o resto das leituras exatamente, os perfis pelos documentos e por um teto de leituras, como no teste da frase do desafio
+    const prof = (x) => x.indexOf('profiles/') === 0, rest = (r) => r.paths.filter((x) => !prof(x)), reads = (r) => r.paths.filter(prof), crew = four.map((u) => 'profiles/' + u).sort();
+    expect(rest(first)).toEqual(rest(second)); // todos os outros documentos (avisos, usuários, amizades...): os mesmos, nas mesmas quantidades
+    [first, second].forEach((r) => {
+      expect(Array.from(new Set(reads(r))).sort()).toEqual(crew); // todo perfil da turma foi lido, e só eles (o de fora, não)
+      expect(reads(r).length).toBeLessThanOrEqual(four.length * four.length); // no máximo uma vez por pessoa que recebe
+    });
   });
 
   test('nada a contar, nada enviado: sem amigos, ninguém mais mostra os 7 dias, ou a turma não bateu a meta nenhuma vez', async () => {
