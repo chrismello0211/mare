@@ -1239,9 +1239,9 @@ describe('a leva da 1.13.0 não muda o passado: a foto das escolhas da 1.12.0', 
     expect([i, fx.days.e.length, fx.days.h.length]).toEqual([35, 35, 35]);
     expect(C.addDays(fx.days.to, 1)).toBe(firstAfter(C.MISSIONS_EASY.concat(C.MISSIONS_HARD), fx.days.to)); // a foto vai até a véspera da primeira estreia da 1.13.0
   });
-  it('o desafio de cada semana (23/11 a 14/12), o do mês (dezembro e janeiro) e o da turma de cada semana de 2026 (até 14/12) saem como na 1.12.0', () => {
+  it('o desafio de cada semana (23/11 a 14/12), o do mês (dezembro e janeiro) e o da turma de cada semana de 2026 (até 7/12; a de 14/12 é a do baralho com memória da 1.14.2) saem como na 1.12.0', () => {
     const bad = [];
-    let i = 0;
+    let i = 0, cmp = 0;
     for (let m = fx.weeks.from; m <= fx.weeks.to; m = C.addDays(m, 7), i++) if (C.weekGoal(S, m).c.id !== fx.weekly[at(fx.weeks.w, i)]) bad.push('semana ' + m);
     expect(i).toBe(4);
     expect(C.addDays(fx.weeks.to, 7)).toBe(firstAfter(C.WEEKLY, fx.weeks.to));
@@ -1252,8 +1252,13 @@ describe('a leva da 1.13.0 não muda o passado: a foto das escolhas da 1.12.0', 
     expect([fx.months.from, fx.months.to, fx.months.mo.length]).toEqual(['2026-12', '2027-01', 2]);
     expect(firstAfter(C.MONTHLY, fx.months.to)).toBe('2027-02'); // janeiro de 2027 é o último mês da lista da 1.12.0
     i = 0;
-    for (let m = fx.crew.from; m <= fx.crew.to; m = C.addDays(m, 7), i++) if (C.crewInfo(S, Z2, m, m).c.id !== fx.crewIds[at(fx.crew.c, i)]) bad.push('turma ' + m);
+    for (let m = fx.crew.from; m <= fx.crew.to; m = C.addDays(m, 7), i++) {
+      if (m >= C.CREW_DECK_FROM) continue; // 1.14.2: daqui em diante o desafio da turma não repete as 3 semanas anteriores (tests/crew-deck.test.js e picks-1.14.2.json); as semanas de antes seguem iguais
+      cmp++;
+      if (C.crewInfo(S, Z2, m, m).c.id !== fx.crewIds[at(fx.crew.c, i)]) bad.push('turma ' + m);
+    }
     expect(i).toBe(50);
+    expect(cmp).toBe(49); // de 5/1 a 7/12
     expect(C.addDays(fx.crew.to, 7)).toBe(firstAfter(C.CREW_CHALLENGES, fx.crew.to));
     expect(bad).toEqual([]);
   });
@@ -1538,7 +1543,7 @@ describe('a leva da 1.14.0 não muda o passado: a foto das escolhas da 1.13.0', 
     expect([i, fx.days.e.length, fx.days.h.length]).toEqual([49, 49, 49]);
     expect(C.addDays(fx.days.to, 1)).toBe(firstAfter(C.MISSIONS_EASY.concat(C.MISSIONS_HARD), fx.days.to)); // a foto vai até a véspera da primeira estreia da 1.14.0
   });
-  it('o desafio de cada semana (23/11 a 28/12), o do mês (dezembro a fevereiro), o da turma de cada semana de 2026 e o da turma de cada mês (dezembro de 2026 a dezembro de 2027) saem como na 1.13.0', () => {
+  it('o desafio de cada semana (23/11 a 28/12), o do mês (dezembro a fevereiro), o da turma de cada semana de 2026 (até 7/12) e o da turma do mês de dezembro de 2026 saem como na 1.13.0 (a turma de 14/12 em diante e de janeiro em diante é a do baralho com memória da 1.14.2)', () => {
     const bad = [];
     let i = 0;
     for (let m = fx.weeks.from; m <= fx.weeks.to; m = C.addDays(m, 7), i++) if (C.weekGoal(S, m).c.id !== fx.weekly[at(fx.weeks.w, i)]) bad.push('semana ' + m);
@@ -1550,10 +1555,22 @@ describe('a leva da 1.14.0 não muda o passado: a foto das escolhas da 1.13.0', 
     }
     expect(firstAfter(C.MONTHLY, fx.months.to)).toBe('2027-03'); // fevereiro de 2027 é o último mês da lista da 1.13.0
     i = 0;
-    for (let m = fx.crew.from; m <= fx.crew.to; m = C.addDays(m, 7), i++) if (C.crewInfo(S, Z2, m, m).c.id !== fx.crewIds[at(fx.crew.c, i)]) bad.push('turma ' + m);
+    let cw = 0, cmo = 0;
+    for (let m = fx.crew.from; m <= fx.crew.to; m = C.addDays(m, 7), i++) {
+      if (m >= C.CREW_DECK_FROM) continue; // 1.14.2: de 14/12 em diante o desafio da turma não repete as 3 semanas anteriores (tests/crew-deck.test.js e picks-1.14.2.json)
+      cw++;
+      if (C.crewInfo(S, Z2, m, m).c.id !== fx.crewIds[at(fx.crew.c, i)]) bad.push('turma ' + m);
+    }
     expect(i).toBe(52);
+    expect(cw).toBe(49); // de 5/1 a 7/12
     expect(C.addDays(fx.crew.to, 7)).toBe(firstAfter(C.CREW_CHALLENGES, fx.crew.to));
-    for (let j = 0; j < 13; j++) { const key = ymAt(2026, 12, j); if (C.crewMonthInfo(S, [0, 0], key, key + '-10').c.id !== fx.crewMonthly[at(fx.crewMonths.cm, j)]) bad.push('turma mês ' + key); }
+    for (let j = 0; j < 13; j++) {
+      const key = ymAt(2026, 12, j);
+      if (key >= C.CREW_MONTH_DECK_FROM) continue; // 1.14.2: de janeiro de 2027 em diante o desafio do mês da turma não repete os 2 meses anteriores (tests/crew-deck.test.js e picks-1.14.2.json)
+      cmo++;
+      if (C.crewMonthInfo(S, [0, 0], key, key + '-10').c.id !== fx.crewMonthly[at(fx.crewMonths.cm, j)]) bad.push('turma mês ' + key);
+    }
+    expect(cmo).toBe(1); // dezembro de 2026, que já estava em andamento
     expect([fx.crewMonths.from, fx.crewMonths.to, fx.crewMonths.cm.length]).toEqual(['2026-12', '2027-12', 13]);
     expect(bad).toEqual([]);
   });
@@ -1567,7 +1584,8 @@ describe('a leva da 1.14.0 não muda o passado: a foto das escolhas da 1.13.0', 
     expect(C.WEEKLY.length).toBeGreaterThanOrEqual(25);
     expect(lap(25, (i) => C.weekGoal(S, C.addDays('2027-01-04', i * 7)).c.id)).toEqual(ids(C.WEEKLY.filter((c) => !c.since || c.since <= '2027-01-04')));
     expect(lap(23, (i) => C.monthGoal(S, ymAt(2027, 3, i) + '-10').c.id)).toEqual(ids(C.MONTHLY.filter((c) => !c.since || c.since <= '2027-03')));
-    expect(lap(12, (i) => C.crewInfo(S, Z2, C.addDays('2027-01-04', i * 7), C.addDays('2027-01-04', i * 7)).c.id)).toEqual(ids(C.CREW_CHALLENGES.filter((c) => !c.since || c.since <= '2027-01-04')));
+    // (a turma já não segue as épocas: desde a 1.14.2 ela é o baralho com memória, que abre a primeira volta em 14/12/2026 e a segunda em 1/3/2027, 11 semanas depois porque a carta que a semana de 14/12 já mostrava conta como sorteada)
+    expect(lap(12, (i) => C.crewInfo(S, Z2, C.addDays('2027-03-01', i * 7), C.addDays('2027-03-01', i * 7)).c.id)).toEqual(ids(C.CREW_CHALLENGES.filter((c) => !c.since || c.since <= '2027-01-04')));
     // e seguem as voltas seguintes: nenhum desafio sai duas vezes seguidas, também na virada da época (4/1 e março)
     const w = []; for (let i = -1; i < 60; i++) w.push(C.weekGoal(S, C.addDays('2027-01-04', i * 7)).c.id);
     for (let i = 1; i < w.length; i++) expect(w[i], 'semana ' + i).not.toBe(w[i - 1]);

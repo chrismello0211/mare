@@ -540,10 +540,11 @@ describe('crewInfo: a conta da semana, vista de um dia dela', () => {
     delete S.crewWon; expect(C.crewInfo(S, none(3), mon, mon).done).toBe(false); // estado sem o mapa (backup antigo)
   });
   it('muda toda semana: nunca o mesmo desafio duas semanas seguidas (300 semanas, também nas viradas de 7/12/2026, quando a lista passa de 4 para 6, de 21/12/2026, de 6 para 10, e de 4/1/2027, de 10 para 12); em quaisquer 7 semanas da lista de 4 saem os quatro e, depois da última virada, em quaisquer 23 saem os doze', () => {
-    const ids = [], cut = 48, cut2 = 50, cut3 = 52; // as 48 semanas de 5/1 a 30/11/2026 são da lista antiga (4 desafios); a de 6 vale em 7 e 14/12 (semanas 48 e 49); a de 10, em 21 e 28/12 (50 e 51); a de 12 começa na semana 52, em 4/1/2027
+    const ids = [], cut = 48, cut1 = 49, cut2 = 50, cut3 = 52; // as 48 semanas de 5/1 a 30/11/2026 são da lista antiga (4 desafios); a de 6 vale em 7 e 14/12 (semanas 48 e 49); a de 10, em 21 e 28/12 (50 e 51); a de 12 começa na semana 52, em 4/1/2027
     let mon = '2026-01-05';
     for (let i = 0; i < cut3 + 300; i++) { ids.push(C.crewInfo(S0(), none(2), mon, mon).c.id); mon = C.addDays(mon, 7); }
     expect(C.addDays('2026-01-05', cut * 7)).toBe('2026-12-07');
+    expect(C.addDays('2026-01-05', cut1 * 7)).toBe(C.CREW_DECK_FROM); // 14/12/2026: a estreia do baralho com memória (1.14.2)
     expect(C.addDays('2026-01-05', cut2 * 7)).toBe('2026-12-21');
     expect(C.addDays('2026-01-05', cut3 * 7)).toBe('2027-01-04');
     for (let i = 1; i < ids.length; i++) expect(ids[i], 'semana ' + i).not.toBe(ids[i - 1]);
@@ -554,11 +555,15 @@ describe('crewInfo: a conta da semana, vista de um dia dela', () => {
     expect(new Set(ids.slice(cut, cut2)).size).toBe(2);
     expect(ids.slice(cut2, cut3).every((id) => C.CREW_CHALLENGES.slice(0, 10).map((c) => c.id).indexOf(id) >= 0)).toBe(true);
     expect(new Set(ids.slice(cut2, cut3)).size).toBe(2);
-    // a lista de 12: a primeira volta tem os doze uma vez cada (as duas novas entram logo, nenhuma fica esperando), e em quaisquer 2 × 12 − 1 semanas seguidas saem os doze
-    expect(ids.slice(cut3, cut3 + 12).sort()).toEqual(C.CREW_CHALLENGES.map((c) => c.id).sort());
+    // a lista de 12 e o baralho com memória (1.14.2, de 14/12/2026 em diante; tests/crew-deck.test.js tem as contas todas): a primeira volta tem as 11 cartas que a semana de 14/12 não mostrava ("Fim de semana
+    // da turma" já tinha saído nela e só volta na volta seguinte), uma vez cada, de 14/12 a 22/02/2027; as voltas seguintes têm as doze, uma vez cada, e em quaisquer 2 × 12 − 1 semanas seguidas saem os doze
+    const v2 = cut1 + 11; // a segunda volta: 1/3/2027
+    expect(C.addDays('2026-01-05', v2 * 7)).toBe('2027-03-01');
+    expect(ids.slice(cut1, v2).slice().sort()).toEqual(C.CREW_CHALLENGES.map((c) => c.id).filter((id) => id !== 'cweek').sort());
+    expect(ids.slice(v2, v2 + 12).slice().sort()).toEqual(C.CREW_CHALLENGES.map((c) => c.id).sort());
     for (let i = cut3; i + 23 <= ids.length; i++) expect(new Set(ids.slice(i, i + 23)).size, 'lista de 12, a partir da semana ' + i).toBe(12);
-    // e 25 voltas depois cada um saiu exatamente 25 vezes
-    C.CREW_CHALLENGES.forEach((c) => { expect(ids.slice(cut3).filter((x) => x === c.id).length, c.id).toBe(25); });
+    // e 24 voltas cheias depois (a partir da segunda) cada um saiu exatamente 24 vezes
+    C.CREW_CHALLENGES.forEach((c) => { expect(ids.slice(v2, v2 + 24 * 12).filter((x) => x === c.id).length, c.id).toBe(24); });
   });
   it('para a mesma turma e o mesmo dia o resultado é sempre o mesmo (puro: sem relógio, sem sorteio escondido)', () => {
     const mon = monOf('ccrowd'), g = grid('1110000', '1110000', '1100000');

@@ -394,8 +394,9 @@ test('sozinho, com amigos que sumiram ou estão em pausa, com o meu progresso em
 // confere o que aparece na tela, o que fica guardado e a festa. Desde a 1.14.0 o mês da turma também dá medalha (Navegando juntos, no primeiro mês, e Frota da maré, no terceiro) e entra na conta "Desafios da turma vencidos" da Jornada, à parte das semanas ("2 semanas e 1 mês"): as medalhas Remando juntos e Time da maré seguem contando só as semanas.
 const DEC17 = '2026-12-17'; // quinta-feira: dezembro tem 31 dias, o desafio é "Turma firme" (17 dias) e faltam 14 dias para fechar
 const monthRow = (pg) => pg.locator('.crw-c .crw').nth(1); // a linha do mês: a segunda do cartão, depois da semana
-// a Bia (20 dias do mês na meta) e o Caio (10): o Caio ainda não chegou a 17
-const MBIA = () => mk(UID.bia, 'Bia', 0b1111, { mm: 20, mp: 25 });
+// a Bia (20 dias do mês na meta) e o Caio (10): o Caio ainda não chegou a 17. Na semana de 17/12/2026 (a da "Corrente da turma", desde a 1.14.2) a Bia só falta na quarta-feira: com 3 pessoas, 2 já são a maior parte, e se ela batesse
+// de segunda a quinta eu e ela fecharíamos 3 dias seguidos (segunda a quarta) e a semana ficaria vencida sozinha, o que estes testes do mês não querem
+const MBIA = () => mk(UID.bia, 'Bia', 0b1101, { mm: 20, mp: 25 });
 const MCAIO = (mm) => mk(UID.caio, 'Caio', 0b1100, { mm: mm, mp: 12 });
 
 test('o desafio do mês da turma fica só na aba Amigos, depois do da semana, com o andamento e o prazo, e acompanha o perfil dos amigos ao vivo', async ({ page }) => {
@@ -558,13 +559,14 @@ test('a vitória do mês que chega pelo perfil de um amigo, sem eu beber nada, t
   await expect(pop(page)).toHaveCount(0, { timeout: 12000 });
 });
 
-// as quatro regras, cada uma no mês em que o app a sorteia (a data decide, igual para todo mundo); no dia 15, com a mesma turma: eu com 2 dias, a Bia com 20 e o Caio com 10
+// as quatro regras, cada uma num mês em que o app a sorteia (a data decide, igual para todo mundo; desde a 1.14.2 nenhum mês repete os 2 anteriores: dezembro de 2026 a Turma firme, janeiro de 2027 o Quase todos a bordo,
+// setembro de 2027 o Ritmo forte e dezembro de 2027 a Maré do mês; meses de 31 dias, menos setembro, que tem 30); no dia 15, com a mesma turma: eu com 2 dias, a Bia com 20 e o Caio com 10
 // [dia, id, emoji, título, descrição, o andamento, o % da barra, o prazo]. Desde a 1.14.1 as três regras que contam pessoas andam em DIAS (os da pessoa que decide a vitória: a 2ª mais adiantada de 3, ou a 3ª em "Quase todos")
 const MONTH_RULES = [
   ['2026-12-15', 'mmost', '⚓', 'Turma firme', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 17 dias deste mês', '10 de 17 dias', '59', 'Termina em 16 dias'],
   ['2027-01-15', 'mnear', '🚢', 'Quase todos a bordo', 'Cada pessoa da turma bate a meta em pelo menos 14 dias deste mês', '2 de 14 dias', '14', 'Termina em 16 dias'],
-  ['2027-03-15', 'mtotal', '🌊', 'Maré do mês', 'Juntos, a turma bate a meta 54 vezes neste mês: 18 por pessoa, em média', '32 de 54 metas', '59', 'Termina em 16 dias'],
-  ['2027-04-15', 'mhalf', '💪', 'Ritmo forte', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 20 dias deste mês', '10 de 20 dias', '50', 'Termina em 15 dias'],
+  ['2027-12-15', 'mtotal', '🌊', 'Maré do mês', 'Juntos, a turma bate a meta 54 vezes neste mês: 18 por pessoa, em média', '32 de 54 metas', '59', 'Termina em 16 dias'],
+  ['2027-09-15', 'mhalf', '💪', 'Ritmo forte', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 20 dias deste mês', '10 de 20 dias', '50', 'Termina em 15 dias'],
 ];
 for (const m of MONTH_RULES) {
   test('o desafio do mês "' + m[1] + '" (' + m[3] + '): o texto, a conta, a barra e o prazo na aba Amigos', async ({ page }) => {
@@ -611,7 +613,7 @@ test('na primeira semana do mês seguinte ainda dá para fechar o mês que acabo
   test.setTimeout(75000);
   // domingo, 3/1/2027. Em dezembro eu bati a meta em 4 dias (28 a 31); a Bia, em 20, e o Caio, em 18 (é o mp deles: o mês antes do dia do perfil). "Turma firme" de dezembro: 2 das 3 pessoas com 17 dias
   const friends = [mk(UID.bia, 'Bia', 0, { mm: 1, mp: 20 }), mk(UID.caio, 'Caio', 0, { mm: 0, mp: 18 })];
-  await openAt(page, '2027-01-03', friends, { rows: [HIT(3), HIT(4), HIT(5), HIT(6)], todayMl: 900, medals: except(['cw1', 'cm1', 'cm3']) }); // a semana de hoje ("Quatro dias a bordo") não fecha: os amigos têm 0 dias nela
+  await openAt(page, '2027-01-03', friends, { rows: [HIT(3), HIT(4), HIT(5), HIT(6)], todayMl: 900, medals: except(['cw1', 'cm1', 'cm3']) }); // a semana de hoje ("Todos a bordo") não fecha: os amigos têm 0 dias nela
   await expect(pop(page)).toContainText('Desafio do mês da turma');
   await expect(pop(page)).toContainText('Turma firme');
   await expect(pop(page)).toContainText('A turma venceu o mês passado!');
@@ -637,7 +639,7 @@ test('na primeira semana do mês seguinte ainda dá para fechar o mês que acabo
 
 test('dois meses fecham juntos na primeira semana do seguinte: uma festa só, que diz "2 meses", e as duas vitórias ficam guardadas', async ({ page }) => {
   test.setTimeout(75000);
-  // domingo, 7/2/2027 (o último dia da graça de janeiro). Fevereiro: bati a meta em 7 dias (1 a 7) e os amigos já têm 28 ("Turma firme": 15 dias). Janeiro: bati em 14 dias (18 a 31) e a Bia e o Caio, em 31 (mp):
+  // domingo, 7/2/2027 (o último dia da graça de janeiro). Fevereiro: bati a meta em 7 dias (1 a 7) e os amigos já têm 28 ("Ritmo forte": 2 das 3 pessoas com 18 dias). Janeiro: bati em 14 dias (18 a 31) e a Bia e o Caio, em 31 (mp):
   // "Quase todos a bordo" pede 14 dias de cada uma das 3 pessoas. A semana de hoje não fecha (os amigos têm 0 dias nela)
   const friends = [mk(UID.bia, 'Bia', 0, { mm: 28, mp: 31 }), mk(UID.caio, 'Caio', 0, { mm: 28, mp: 31 })];
   const rows = [];
@@ -645,7 +647,7 @@ test('dois meses fecham juntos na primeira semana do seguinte: uma festa só, qu
   await openAt(page, '2027-02-07', friends, { rows: rows, medals: except(['cw1', 'cm1', 'cm3']) });
   await expect(pop(page)).toContainText('Desafio do mês da turma');
   await expect(pop(page)).toContainText('A turma venceu 2 meses!');
-  await expect(pop(page)).toContainText('Turma firme'); // a festa traz o desafio de fevereiro (o mês de hoje), não o de janeiro ("Quase todos a bordo")
+  await expect(pop(page)).toContainText('Ritmo forte'); // a festa traz o desafio de fevereiro (o mês de hoje), não o de janeiro ("Quase todos a bordo")
   await expect(pop(page)).not.toContainText('Quase todos a bordo');
   const st = await stored(page);
   expect(Object.keys(st.crewWon).sort(), 'janeiro e fevereiro, pelas chaves AAAA-MM').toEqual(['2027-01', '2027-02']);
@@ -659,7 +661,7 @@ test('dois meses fecham juntos na primeira semana do seguinte: uma festa só, qu
   await tabF(page).click();
   const row = monthRow(page);
   await expect(row).toHaveClass(/\bdone\b/);
-  await expect(row.locator('.m-t')).toHaveText('Turma firme'); // fevereiro
+  await expect(row.locator('.m-t')).toHaveText('Ritmo forte'); // fevereiro
   await expect(row.locator('.m-k')).toHaveText('Deste mês · vencido ✓');
 });
 

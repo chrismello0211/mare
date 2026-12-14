@@ -314,16 +314,19 @@ describe('weekDays: os 7 dias de um perfil, um a um (a base da conta do desafio 
 describe('crewWonOf: o desafio da turma da semana, visto pelo servidor (a frase a mais do resumo de domingo)', () => {
   const none = (n) => Array.from({ length: n }, () => [0, 0, 0, 0, 0, 0, 0]);
   const ruleOf = (mon) => C.crewInfo(C.defaults(1), none(2), mon, mon).c; // o desafio da semana que começa na segunda-feira mon
-  const MON = '2026-12-21', SUNDAY = '2026-12-27'; // a semana da "Maré da semana": 4 metas por pessoa, em média
+  // a semana da "Maré da semana" (4 metas por pessoa, em média): a primeira, a partir de 14/12/2026, que o baralho da turma sorteia (8/2/2027; o sorteio mudou na 1.14.2, e a conta dos testes abaixo parte dela)
+  const MON = (() => { for (let m = '2026-12-14', i = 0; i < 60; i++, m = addDays(m, 7)) if (ruleOf(m).id === 'ctotal') return m; throw new Error('sem a semana da Maré da semana'); })(), SUNDAY = addDays(MON, 6);
   const prof = (wm, o) => Object.assign({ nm: 'X', mc: 'concha', ins: [], pct: 0, met: false, st: 0, day: SUNDAY, sh: true, wm: wm }, o || {});
   const map = (obj) => new Map(Object.keys(obj).map((k) => [k, obj[k]]));
   const me = uid(1), f1 = uid(2), f2 = uid(3), f3 = uid(4);
   const won = (m, ids, today) => CP.crewWonOf(m, me, ids || [me, f1, f2], today || SUNDAY);
   const trio = (a, b, c) => map({ [me]: prof(a), [f1]: prof(b), [f2]: prof(c) });
   const TITLE = 'Maré da semana';
-  it('a semana de 21/12/2026 é a da "Maré da semana" (a conta dos testes abaixo parte daí)', () => {
+  it('a semana de MON é a da "Maré da semana" (a conta dos testes abaixo parte daí), e o domingo dela é o SUNDAY', () => {
+    expect(MON).toBe('2027-02-08');
     expect(ruleOf(MON)).toMatchObject({ id: 'ctotal', t: TITLE });
     expect(C.weekStart(SUNDAY)).toBe(MON);
+    expect(C.keyToDate(SUNDAY).getDay()).toBe(0);
   });
   it('a turma fecha a conta: o resultado é o título do desafio; uma meta a menos e a frase some (3 pessoas pedem 12 metas, 4 por pessoa)', () => {
     expect(won(trio(127, 0b0001111, 0b0000011))).toBe(TITLE); // 7 + 4 + 2 = 13
@@ -359,15 +362,15 @@ describe('crewWonOf: o desafio da turma da semana, visto pelo servidor (a frase 
     });
   });
   it('na segunda-feira nenhuma das doze regras fecha com a turma inteira batendo a meta: um dia só nunca vence', () => {
-    for (let w = 0; w < 14; w++) { // as 2 semanas da época da 1.13.0 (10 regras) e a volta inteira da época da 1.14.0 (12 regras, a partir de 4/1/2027)
-      const mon = addDays(MON, 7 * w), all = map({ [me]: prof(127, { day: mon }), [f1]: prof(127, { day: mon }), [f2]: prof(127, { day: mon }), [f3]: prof(127, { day: mon }) });
+    for (let w = 0; w < 26; w++) { // duas voltas seguidas do baralho com memória (1.14.2): as doze regras aparecem
+      const mon = addDays(C.CREW_DECK_FROM, 7 * w), all = map({ [me]: prof(127, { day: mon }), [f1]: prof(127, { day: mon }), [f2]: prof(127, { day: mon }), [f3]: prof(127, { day: mon }) });
       expect([mon, won(all, [me, f1, f2, f3], mon)]).toEqual([mon, '']);
     }
   });
   it('no domingo, com a turma inteira batendo a meta a semana toda, sai o título do desafio de cada uma das doze regras (e nenhuma outra coisa)', () => {
     const titles = [];
-    for (let w = 0; w < 14; w++) { // 2 semanas da época da 1.13.0 e a volta de 12 da época da 1.14.0: todas as regras aparecem
-      const mon = addDays(MON, 7 * w), sun = addDays(mon, 6);
+    for (let w = 0; w < 26; w++) { // duas voltas seguidas do baralho com memória (1.14.2, a partir de 14/12/2026): todas as regras aparecem
+      const mon = addDays(C.CREW_DECK_FROM, 7 * w), sun = addDays(mon, 6);
       const all = map({ [me]: prof(127, { day: sun }), [f1]: prof(127, { day: sun }), [f2]: prof(127, { day: sun }), [f3]: prof(127, { day: sun }) });
       const t = won(all, [me, f1, f2, f3], sun);
       expect([mon, t]).toEqual([mon, ruleOf(mon).t]);
@@ -488,9 +491,10 @@ describe('monthOf e monthWonOf: o desafio da turma do MÊS, visto pelo servidor 
     expect(won(all('2027-01-01'), null, '2027-01-01')).toEqual(OK);
   });
   it('em cada primeiro domingo de 2027 a vitória do mês que fechou sai com o título da regra daquele mês e o nome certo (fevereiro com 28 dias, os meses de 30 e 31)', () => {
-    const want = [['2027-01-03', 'Turma firme', 'dezembro'], ['2027-02-07', 'Quase todos a bordo', 'janeiro'], ['2027-03-07', 'Turma firme', 'fevereiro'], ['2027-04-04', 'Maré do mês', 'março'],
-      ['2027-05-02', 'Ritmo forte', 'abril'], ['2027-06-06', 'Quase todos a bordo', 'maio'], ['2027-07-04', 'Maré do mês', 'junho'], ['2027-08-01', 'Ritmo forte', 'julho'],
-      ['2027-09-05', 'Turma firme', 'agosto'], ['2027-10-03', 'Ritmo forte', 'setembro'], ['2027-11-07', 'Turma firme', 'outubro'], ['2027-12-05', 'Maré do mês', 'novembro']];
+    // dezembro de 2026 é o do baralho de antes; de janeiro de 2027 em diante, o baralho com memória da 1.14.2 (nenhum dos 2 meses anteriores)
+    const want = [['2027-01-03', 'Turma firme', 'dezembro'], ['2027-02-07', 'Quase todos a bordo', 'janeiro'], ['2027-03-07', 'Ritmo forte', 'fevereiro'], ['2027-04-04', 'Turma firme', 'março'],
+      ['2027-05-02', 'Maré do mês', 'abril'], ['2027-06-06', 'Ritmo forte', 'maio'], ['2027-07-04', 'Turma firme', 'junho'], ['2027-08-01', 'Quase todos a bordo', 'julho'],
+      ['2027-09-05', 'Maré do mês', 'agosto'], ['2027-10-03', 'Ritmo forte', 'setembro'], ['2027-11-07', 'Quase todos a bordo', 'outubro'], ['2027-12-05', 'Turma firme', 'novembro']];
     want.forEach(([today, t, m]) => {
       expect(new Date(Date.parse(today + 'T00:00:00Z')).getUTCDay()).toBe(0); // é domingo
       expect(+today.slice(8)).toBeLessThanOrEqual(7); // e o primeiro do mês
@@ -499,15 +503,15 @@ describe('monthOf e monthWonOf: o desafio da turma do MÊS, visto pelo servidor 
     });
     expect(new Set(want.map((w) => w[1]))).toEqual(new Set(C.CREW_MONTHLY.map((c) => c.t)));
   });
-  it('os limites de cada regra são os do app: fevereiro (28 dias) pede 15 na "Turma firme"; março (31) pede 18 por pessoa, em média, na "Maré do mês"; o terceiro, um a menos, e a frase some', () => {
-    const FEB = '2027-03-07', MAR = '2027-04-04';
+  it('os limites de cada regra são os do app: fevereiro de 2027 (28 dias) pede 18 dias na "Ritmo forte" (metade da turma); agosto (31) pede 18 por pessoa, em média, na "Maré do mês"; a pessoa que decide, um dia a menos, e a frase some', () => {
+    const FEB = '2027-03-07', AUG = '2027-09-05'; // os primeiros domingos de março e de setembro: fecham fevereiro (Ritmo forte) e agosto (Maré do mês)
     const at = (today, a, b, c) => map({ [me]: mprof(0, a, { day: today }), [f1]: mprof(0, b, { day: today }), [f2]: mprof(0, c, { day: today }) });
-    expect(won(at(FEB, 15, 15, 0), null, FEB)).toEqual({ t: 'Turma firme', m: 'fevereiro' });
-    expect(won(at(FEB, 15, 14, 0), null, FEB)).toBeNull();
-    expect(won(at(FEB, 31, 31, 31), null, FEB)).toEqual({ t: 'Turma firme', m: 'fevereiro' }); // 31 num mês de 28 conta 28
-    expect(won(at(MAR, 18, 18, 18), null, MAR)).toEqual({ t: 'Maré do mês', m: 'março' }); // 54 metas = 3 × 18
-    expect(won(at(MAR, 18, 18, 17), null, MAR)).toBeNull(); // 53
-    expect(won(at(MAR, 31, 20, 3), null, MAR)).toEqual({ t: 'Maré do mês', m: 'março' }); // a média é da turma: 54 também
+    expect(won(at(FEB, 18, 18, 0), null, FEB)).toEqual({ t: 'Ritmo forte', m: 'fevereiro' }); // 3 pessoas pedem 2 com 18 dias ou mais (65% de 28)
+    expect(won(at(FEB, 18, 17, 0), null, FEB)).toBeNull();
+    expect(won(at(FEB, 31, 31, 31), null, FEB)).toEqual({ t: 'Ritmo forte', m: 'fevereiro' }); // 31 num mês de 28 conta 28
+    expect(won(at(AUG, 18, 18, 18), null, AUG)).toEqual({ t: 'Maré do mês', m: 'agosto' }); // 54 metas = 3 × 18
+    expect(won(at(AUG, 18, 18, 17), null, AUG)).toBeNull(); // 53
+    expect(won(at(AUG, 31, 20, 3), null, AUG)).toEqual({ t: 'Maré do mês', m: 'agosto' }); // a média é da turma: 54 também
   });
   it('sem a minha conta (progresso em pausa, app antigo, sem perfil, perfil de um dia à frente) não há turma para mim: nada', () => {
     const friends = { [f1]: mprof(0, 31), [f2]: mprof(0, 31) };

@@ -290,9 +290,9 @@ describe('crewMonthInfo: a conta do mês', () => {
     const ym = ymOf('mhalf'), a = JSON.stringify(C.crewMonthInfo(S0(), [14, 20, 19], ym, ym + '-20'));
     for (let i = 0; i < 20; i++) expect(JSON.stringify(C.crewMonthInfo(S0(), [14, 20, 19], ym, ym + '-20'))).toBe(a);
   });
-  it('o sorteio é este, fixo para todo mundo: de dezembro de 2026 a dezembro de 2027 saem estes desafios, nesta ordem (trocar o baralho no meio do caminho mudaria o desafio do mês de todo mundo)', () => {
+  it('o sorteio é este, fixo para todo mundo: de dezembro de 2026 a dezembro de 2027 saem estes desafios, nesta ordem (trocar o baralho no meio do caminho mudaria o desafio do mês de todo mundo; dezembro de 2026 é o do baralho de antes, e de janeiro de 2027 em diante é o baralho com memória da 1.14.2)', () => {
     const ids = Array.from({ length: 13 }, (_, i) => C.crewMonthInfo(S0(), [0, 0, 0], ymAt(i), ymAt(i) + '-15').c.id);
-    expect(ids).toEqual(['mmost', 'mnear', 'mmost', 'mtotal', 'mhalf', 'mnear', 'mtotal', 'mhalf', 'mmost', 'mhalf', 'mmost', 'mtotal', 'mnear']);
+    expect(ids).toEqual(['mmost', 'mnear', 'mhalf', 'mmost', 'mtotal', 'mhalf', 'mmost', 'mnear', 'mtotal', 'mhalf', 'mnear', 'mmost', 'mtotal']);
     expect(ymAt(0)).toBe('2026-12');
     expect(ymAt(12)).toBe('2027-12');
   });
@@ -523,13 +523,13 @@ describe('crewMonthCounts, crewMonthGoal e crewMonthDue: quem entra e quando o m
     expect(SO.crewMonthCounts(S, f.concat([fm(3, { day: next, mm: null, mp: null })]), x.ym, next)).toEqual([x.k, x.k, x.k]);
   });
   it('se o mês de hoje e o que acabou fecham juntos (só com perfis forjados: nenhuma regra fecha antes do dia 13), saem os dois, o de hoje primeiro; a festa usa o primeiro (e diz "2 meses")', () => {
-    // 07/02/2027, o último dia da graça de janeiro. Fevereiro é "Turma firme" (2 de 3 pessoas com 15 dias) e janeiro foi "Quase todos a bordo" (as 3 pessoas com 14 dias)
+    // 07/02/2027, o último dia da graça de janeiro. Fevereiro é "Ritmo forte" (2 de 3 pessoas com 18 dias) e janeiro foi "Quase todos a bordo" (as 3 pessoas com 14 dias)
     const t = '2027-02-07', S = state({ days: Object.assign(mine('2027-01', 14), mine('2027-02', 4)) });
     const f = [fm(1, { day: t, mm: 20, mp: 16 }), fm(2, { day: t, mm: 18, mp: 14 })];
     expect(SO.crewMonthCounts(S, f, '2027-02', t)).toEqual([4, 20, 18]);
     expect(SO.crewMonthCounts(S, f, '2027-01', t)).toEqual([14, 16, 14]);
     const due = SO.crewMonthDue(S, f, t);
-    expect(due.map((x) => [x.key, x.c.id, x.past])).toEqual([['2027-02', 'mmost', false], ['2027-01', 'mnear', true]]);
+    expect(due.map((x) => [x.key, x.c.id, x.past])).toEqual([['2027-02', 'mhalf', false], ['2027-01', 'mnear', true]]);
     expect(due.map((x) => x.n)).toEqual([3, 3]);
     // o mesmo vale quando só o mês de hoje fecha, ou só o que acabou: um de cada vez, sem sobrar o outro
     S.crewWon['2027-01'] = 5;

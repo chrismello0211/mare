@@ -337,16 +337,16 @@ E.suite('sendWeekly: "resumo da semana da turma" (domingo, 19h, no relógio de c
     expect(E.sentTo(ANA).map((m) => m.data.title)).toEqual([TITLE, TITLE]);
   });
 
-  test('a semana e o mês vencidos juntos: as duas viram uma frase só, no mesmo aviso (a semana de 28/12/2026 é a do "Quatro dias a bordo", cada pessoa em pelo menos 4 dias)', async () => {
+  test('a semana e o mês vencidos juntos: as duas viram uma frase só, no mesmo aviso (a semana de 28/12/2026 é a do "Todos a bordo", cada pessoa em pelo menos 3 dias)', async () => {
     await monthCrew([ANA, BIA, CAIO], { [ANA]: 31, [BIA]: 20, [CAIO]: 17 }, { [ANA]: 127, [BIA]: 127, [CAIO]: 127 }, { [ANA]: E.AWAKE });
     E.clock.t = JAN3_AT;
     await sendWeekly(E.deps());
-    expect(E.lastTo(ANA).data.body).toBe(PERFECT('Quatro dias a bordo', 'Turma firme', 'dezembro'));
-    expect(E.lastTo(ANA).data.body).toBe('Semana perfeita! Todo mundo bateu a meta todos os dias. A turma venceu o desafio da semana (Quatro dias a bordo) e o do mês de dezembro (Turma firme).');
+    expect(E.lastTo(ANA).data.body).toBe(PERFECT('Todos a bordo', 'Turma firme', 'dezembro'));
+    expect(E.lastTo(ANA).data.body).toBe('Semana perfeita! Todo mundo bateu a meta todos os dias. A turma venceu o desafio da semana (Todos a bordo) e o do mês de dezembro (Turma firme).');
     await E.adb.doc('pushlog/' + ANA).delete();
     await E.adb.doc('profiles/' + BIA).update({ wm: 126 }); // Bia não bateu no domingo (6 dias, de segunda a sábado): a semana deixa de ser perfeita, mas as duas vitórias continuam
     await sendWeekly(E.deps());
-    expect(E.lastTo(ANA).data.body).toBe(BODY(20, 7, 'Quatro dias a bordo', 'Turma firme', 'dezembro'));
+    expect(E.lastTo(ANA).data.body).toBe(BODY(20, 7, 'Todos a bordo', 'Turma firme', 'dezembro'));
     expect(E.sentTo(ANA)).toHaveLength(2);
   });
 

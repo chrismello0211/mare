@@ -577,6 +577,46 @@ function deckPick(pool, i, tag, noOf) {
   for (let x = 1; x < eps.length; x++) if (i >= eps[x].from) e = x;
   return deckAt(eps, e, i, tag);
 }
+// 1.14.2: o baralho com memória. O baralho de cima só garante que o mesmo desafio não sai DUAS VEZES SEGUIDAS; nas viradas de volta e de época (e numa lista de só 4 ou 6 cartas, como a da turma) ele deixa sair A, B, A:
+// o "Fim de semana da turma" saiu em 16/11, 30/11 e 14/12. Aqui cada volta continua sendo um baralho (cada carta sai uma vez por volta), mas o sorteio olha para trás: a carta de agora é a que tira o menor número no sorteio
+// da data entre as que ainda não saíram nesta volta e não são nenhuma das `keep` anteriores (3 semanas na turma, 2 meses no mês da turma); e as cartas novas (`since`) entram na volta em andamento, em vez de recomeçar o baralho.
+// Como cada tempo depende dos anteriores, é uma corrente (como a das missões, NOREPEAT_FROM): do tempo `from` (a estreia) para a frente, um de cada vez, guardando o que já calculou (o próximo custa uma conta só).
+// Os `keep` tempos de antes da estreia são os do baralho de cima (o que o celular antigo mostrava), então nada do que já passou muda; para além de `span` tempos da estreia (cerca de 10 anos, um relógio de celular
+// maluco) volta o baralho de cima, e a conta fica sempre pequena. A guarda vale para as listas de agora (um teste troca o conteúdo delas: a corrente recomeça do zero). Se a volta não tiver mais nada que não seja
+// recente (nunca acontece com as listas de hoje, que têm sempre mais cartas que `keep`: tests/crew-deck.test.js confere), vale qualquer uma da volta menos a de ontem; se nem essa houver, qualquer uma da lista menos a de ontem e, em último caso, qualquer uma.
+// `burn`: o tempo da estreia já estava em andamento quando a regra chegou (a semana de 14/12/2026 já mostrava uma carta do baralho de cima): essa carta é trocada e conta como já sorteada nesta volta, então só volta na próxima.
+// Quem ainda tem a versão antiga vê o sorteio antigo; os dois lados batem de novo assim que o celular atualiza (e o servidor, depois de publicado).
+const MEMO = {};
+function memoDeck(pool, noOf, tag, o, i) {
+  if (!(i >= o.from && i < o.from + o.span)) return deckPick(pool, i, tag, noOf);
+  const sig = pool.map((c) => c.id + ':' + (c.since || '')).join();
+  let m = MEMO[tag];
+  if (!m || m.sig !== sig) {
+    const seen = []; // os ids dos `keep` tempos antes da estreia, do mais recente para o mais antigo (só os que existiram: a partir de `first`)
+    for (let j = 1; j <= o.keep; j++) if (o.from - j >= o.first) seen.push(deckPick(pool, o.from - j, tag, noOf).id);
+    m = MEMO[tag] = { sig: sig, ids: [], bag: [], seen: seen, burned: o.burn ? deckPick(pool, o.from, tag, noOf).id : '' };
+  }
+  while (m.ids.length <= i - o.from) {
+    const t = o.from + m.ids.length, open = pool.filter((c) => !c.since || noOf(c.since) <= t).map((c) => c.id);
+    let bag = m.bag;
+    if (!m.ids.length) bag = open.filter((id) => id !== m.burned); // a primeira volta abre com a lista de então, menos a carta que o tempo da estreia já mostrava
+    else if (!bag.length) bag = open; // a volta acabou: o baralho todo de novo
+    else pool.forEach((c) => { if (c.since && noOf(c.since) === t && bag.indexOf(c.id) < 0) bag.push(c.id); }); // as cartas que estreiam agora entram na volta em andamento
+    if (!bag.length) bag = open;
+    let ok = bag.filter((id) => m.seen.indexOf(id) < 0);
+    if (!ok.length) ok = bag.filter((id) => id !== m.seen[0]);
+    if (!ok.length) ok = open.filter((id) => id !== m.seen[0]); // plano B das listas de 2 cartas: sai da volta, mas nunca repete a de ontem
+    if (!ok.length) ok = open; // (rede de segurança: o baralho de cima, que dá os `seen` do começo, já pede pelo menos 2 cartas)
+    let best = ok[0];
+    for (let x = 1; x < ok.length; x++) { const a = rnd(tag + ':' + t + ':' + ok[x]), b = rnd(tag + ':' + t + ':' + best); if (a < b || (a === b && ok[x] < best)) best = ok[x]; }
+    if (bag.indexOf(best) >= 0) bag.splice(bag.indexOf(best), 1);
+    m.bag = bag;
+    m.seen.unshift(best); if (m.seen.length > o.keep) m.seen.pop();
+    m.ids.push(best);
+  }
+  const id = m.ids[i - o.from];
+  return pool.filter((c) => c.id === id)[0];
+}
 // O desafio c entre from e to (chaves de dia; today = hoje): have = dias que já contam, left = dias que ainda podem contar (os de depois de hoje, e hoje se ainda não contou),
 // max = o máximo que dá para chegar, days = um item por dia da janela (1 contou, 0 não contou, -1 ainda não chegou)
 export function challengeState(S, c, from, to, today) {
@@ -606,7 +646,8 @@ export function monthGoal(S, today) {
   return goalInfo(S, deckPick(MONTHLY, monthNo(key), 'm', monthNo), from, monthEnd(today), key, today);
 }
 /* ---------- desafio da turma (1.11.0) ---------- */
-// Uma meta da semana (de segunda a domingo) para a turma toda, sorteada pela data como os desafios da semana e do mês: o mesmo para todo mundo e nunca o mesmo em duas semanas seguidas.
+// Uma meta da semana (de segunda a domingo) para a turma toda, sorteada pela data como os desafios da semana e do mês: o mesmo para todo mundo e nunca o mesmo em duas semanas seguidas (desde a 1.14.2, de segunda-feira
+// 14/12/2026 em diante, nunca um dos 3 desafios das semanas anteriores: o baralho com memória, ver memoDeck; a turma tem poucas cartas, e o baralho simples deixava sair A, B, A).
 // Sai só do que a nuvem já tem, a semana de cada pessoa que o perfil publica (wm): nada novo vai para a nuvem e as regras do Firestore não mudam. Quem monta a grade é o social.js (crewGrid):
 // uma linha por pessoa que está na conta (eu e os amigos que mostram o progresso e apareceram nos últimos 3 dias) e sete colunas (segunda a domingo), 1 = bateu a meta nesse dia.
 // last = o índice do último dia que já aconteceu (0 = segunda). Cada desafio é { id, e, t, unit, d(n) (o texto, que conta as pessoas), calc(grade, last) → { have, need } } e a meta cresce com a
@@ -661,14 +702,23 @@ export const CREW_CHALLENGES = [
     d: (n) => (nearAll(n) === n ? 'Cada pessoa da turma bate' : 'Pelo menos ' + nearAll(n) + ' das ' + n + ' pessoas batem') + ' a meta em algum dia até quarta e em algum de quinta em diante',
     calc: (g, last) => ({ have: g.filter((r) => hitIn(r, 0, 2, last) && hitIn(r, 3, 6, last)).length, need: nearAll(g.length) }) },
 ];
+// 1.14.2: o sorteio do desafio da semana da turma não repete as 3 semanas anteriores, de segunda-feira 14/12/2026 (a semana em andamento quando a regra foi feita; ela troca "Fim de semana da turma", que saiu em
+// 30/11 e 14/12) em diante. As semanas de antes seguem o baralho de cima, como sempre. Ver memoDeck (`burn`: o "Fim de semana da turma" que a semana de 14/12 mostrava conta como já sorteado nesta volta).
+export const CREW_DECK_FROM = '2026-12-14';
+export const CREW_DECK_KEEP = 3;
+const CREW_DECK = { from: weekNo(CREW_DECK_FROM), first: -1e9, keep: CREW_DECK_KEEP, span: 520, burn: true };
 /* ---------- desafio do mês da turma (1.13.0) ---------- */
-// O mesmo desafio da turma, para o mês de calendário: um por mês, sorteado pela data (o mesmo para todo mundo, nunca o mesmo em dois meses seguidos), a meta cresce com a turma e a vitória só vale se EU também
+// O mesmo desafio da turma, para o mês de calendário: um por mês, sorteado pela data (o mesmo para todo mundo, nunca o mesmo em dois meses seguidos e, desde a 1.14.2, de janeiro de 2027 em diante, nenhum dos 2 meses anteriores), a meta cresce com a turma e a vitória só vale se EU também
 // bati a meta em alguns dias (CREW_MONTH_MINE). Em vez da grade de 7 dias (que não cobre um mês), cada pessoa entra com UMA conta: quantos dias do mês ela bateu a meta (os campos mm e mp do perfil; ver social.js, monthOf).
 // Os limites são frações dos dias do mês (round(f × dias)), então um mês de 28 dias e um de 31 pedem a mesma proporção. Como as semanais, as regras olham a constância de cada pessoa (nunca quanto bebeu) e nenhuma
 // fecha antes de o mês passar de 40% (o menor limite é 45% dos dias). A primeira regra pede a média da turma, as outras a fração da turma (a maior parte, quase todos, a metade) que atinge a fração dos dias.
 // Quem vence guarda o mês em S.crewWon, na mesma tabela das semanas, com a chave 'AAAA-MM' (as medalhas das semanas, cw1 e cw4, só contam as chaves de 10 caracteres, as segundas-feiras; desde a 1.14.0 as dos meses, cm1 e cm3, contam as de 7).
 export const CREW_MONTH_FROM = '2026-12'; // o primeiro mês com desafio da turma (os celulares têm até 1/12 para publicar os campos novos)
 export const CREW_MONTH_MINE = 4; // dias do mês em que eu preciso ter batido a meta para a vitória da turma valer para mim
+// 1.14.2: o sorteio do mês da turma não repete os 2 meses anteriores, a partir de janeiro de 2027 (dezembro de 2026 já estava em andamento e fica como estava). Ver memoDeck.
+export const CREW_MONTH_DECK_FROM = '2027-01';
+export const CREW_MONTH_DECK_KEEP = 2;
+const CREW_MONTH_DECK = { from: monthNo(CREW_MONTH_DECK_FROM), first: monthNo(CREW_MONTH_FROM), keep: CREW_MONTH_DECK_KEEP, span: 120, burn: false };
 const MF = { total: 0.58, most: 0.55, near: 0.45, half: 0.65 }; // a fração dos dias do mês que cada regra pede (calibrada por simulação: decisão 7 da Parte 23)
 const mneed = (f, D) => Math.round(f * D);
 const countsAt = (cs, k) => cs.filter((c) => c >= k).length; // quantas pessoas bateram a meta em pelo menos k dias do mês
@@ -693,7 +743,7 @@ export const CREW_MONTHLY = [
 export function crewMonthInfo(S, counts, ym, today) {
   const n = counts.length;
   if (n < 2 || ym < CREW_MONTH_FROM) return null;
-  const D = +monthEnd(ym + '-01').slice(8), c = deckPick(CREW_MONTHLY, monthNo(ym), 'cm', monthNo), at = +(S.crewWon || {})[ym] || 0;
+  const D = +monthEnd(ym + '-01').slice(8), c = memoDeck(CREW_MONTHLY, monthNo, 'cm', CREW_MONTH_DECK, monthNo(ym)), at = +(S.crewWon || {})[ym] || 0;
   const r = c.calc(counts, D), mine = counts[0], ready = r.have >= r.need, done = at > 0 || (ready && mine >= CREW_MONTH_MINE);
   // o andamento em dias (1.14.1): daysNeed = os dias que cada pessoa precisa (0 na Maré do mês, que já anda em metas) e days = os da pessoa que decide a vitória, no máximo daysNeed
   const dn = c.k ? c.k(D) : 0, days = dn ? Math.min(dn, counts.slice().sort((a, b) => b - a)[Math.max(0, r.need - 1)] || 0) : 0;
@@ -707,7 +757,7 @@ export function crewMonthInfo(S, counts, ym, today) {
 export function crewInfo(S, grid, mon, today) {
   const n = grid.length;
   if (n < 2) return null;
-  const c = deckPick(CREW_CHALLENGES, weekNo(mon), 'c', weekNo), at = +(S.crewWon || {})[mon] || 0, idx = dnum(today) - dnum(mon), last = Math.max(-1, Math.min(6, idx));
+  const c = memoDeck(CREW_CHALLENGES, weekNo, 'c', CREW_DECK, weekNo(mon)), at = +(S.crewWon || {})[mon] || 0, idx = dnum(today) - dnum(mon), last = Math.max(-1, Math.min(6, idx));
   const r = c.calc(grid, last), mine = rowSum(grid[0], last), ready = r.have >= r.need, done = at > 0 || (ready && mine >= 1);
   return { c: c, key: mon, n: n, text: c.d(n), unit: c.unit, have: r.have, need: r.need, mine: mine, ready: ready, done: done, waiting: !done && ready,
     pct: done || ready ? 100 : Math.min(99, Math.round((r.have / r.need) * 100)), at: at, toEnd: Math.max(0, 6 - idx) };
