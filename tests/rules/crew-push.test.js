@@ -317,8 +317,7 @@ E.suite('sendWeekly: "resumo da semana da turma" (domingo, 19h, no relógio de c
     expect(await sendWeekly(E.deps({ db: db }))).toMatchObject({ seen: 4, sent: 4 });
     four.forEach((u) => expect(E.lastTo(u).data.body).toBe(BODY(12, 3, 'Todos a bordo')));
     const reads = paths.filter((x) => x.indexOf('profiles/') === 0), crew = four.map((u) => 'profiles/' + u);
-    expect(Array.from(new Set(reads)).sort()).toEqual(crew.slice().sort()); // todo perfil da turma foi lido, e só eles
-    expect(reads.length).toBeLessThanOrEqual(four.length * four.length); // quatro pessoas recebem, cada uma pede os perfis da turma uma vez (a conta da vitória usa os mesmos, sem ler outra vez)
+    expect(reads.slice().sort()).toEqual(crew.slice().sort()); // todo perfil da turma foi lido, e só eles, UMA vez cada (1.15.0): as quatro pessoas recebem juntas e esperam a mesma leitura (a conta da vitória usa os mesmos perfis, sem ler outra vez)
   });
 
   test('a frase do mês (1.14.0): no primeiro domingo do mês, só quando a turma venceu o mês que fechou, no mesmo aviso; um dia a menos de uma pessoa e ela some', async () => {
@@ -400,15 +399,79 @@ E.suite('sendWeekly: "resumo da semana da turma" (domingo, 19h, no relógio de c
     const first = await pass(JAN3, JAN3_AT), second = await pass('2027-01-10', Date.UTC(2027, 0, 10, 22, 30, 0));
     first.bodies.forEach((b) => expect(b).toBe(BODY(4, 1, null, 'Turma firme', 'dezembro')));
     second.bodies.forEach((b) => expect(b).toBe(BODY(4, 1))); // o segundo domingo: o mesmo aviso, sem a frase
-    // Os mesmos documentos abertos, com ou sem a frase do mês. Os perfis são a exceção só na CONTAGEM (nos documentos, não): as quatro pessoas recebem ao mesmo tempo e cada uma pede os perfis que a cópia da rodada ainda não tem,
-    // então quantas pedem antes de a cópia encher (3 ou 4) muda de uma rodada para outra, com ou sem a frase. Comparar as listas inteiras fazia este teste falhar em uma rodada de cada quatro, mais ou menos (já falhava na 1.14.0; foi achado na verificação da 1.14.1):
-    // confere-se o resto das leituras exatamente, os perfis pelos documentos e por um teto de leituras, como no teste da frase do desafio
+    // Os mesmos documentos abertos, com ou sem a frase do mês. Até a 1.14.2 os perfis eram a exceção só na CONTAGEM (nos documentos, não): as quatro pessoas recebem ao mesmo tempo e cada uma pedia os perfis que a cópia da rodada ainda não tinha,
+    // então quantas pediam antes de a cópia encher (3 ou 4) mudava de uma rodada para outra, com ou sem a frase (o teste chegou a falhar uma rodada em quatro; foi achado na verificação da 1.14.1, e a conta ficou com um teto). Desde a 1.15.0
+    // a rodada guarda a leitura em andamento de cada perfil e quem chega junto espera por ela: a lista inteira é a mesma em toda rodada, um perfil da turma por documento
     const prof = (x) => x.indexOf('profiles/') === 0, rest = (r) => r.paths.filter((x) => !prof(x)), reads = (r) => r.paths.filter(prof), crew = four.map((u) => 'profiles/' + u).sort();
     expect(rest(first)).toEqual(rest(second)); // todos os outros documentos (avisos, usuários, amizades...): os mesmos, nas mesmas quantidades
     [first, second].forEach((r) => {
-      expect(Array.from(new Set(reads(r))).sort()).toEqual(crew); // todo perfil da turma foi lido, e só eles (o de fora, não)
-      expect(reads(r).length).toBeLessThanOrEqual(four.length * four.length); // no máximo uma vez por pessoa que recebe
+      expect(reads(r).slice().sort()).toEqual(crew); // todo perfil da turma foi lido, e só eles (o de fora, não), uma vez cada
     });
+    expect(reads(first).slice().sort()).toEqual(reads(second).slice().sort()); // com ou sem a frase do mês, as mesmas leituras
+  });
+
+  // 1.15.0: cada perfil é lido uma vez só por rodada. A rodada guarda a leitura em andamento de cada perfil (e não só a cópia pronta): quem chega junto, no mesmo grupo de 8 pessoas, espera por ela em vez de abrir outra.
+  test('cada perfil é lido uma vez só por rodada, mesmo com mais de 8 pessoas recebendo ao mesmo tempo (dois grupos): o aviso de cada uma é o de sempre', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => U('rodada' + i)), names = {}, over = {};
+    ten.forEach((u, i) => { names[u] = 'Pessoa ' + i; over[u] = { day: SUNDAY, wm: 7 }; });
+    await E.crew(names, over);
+    for (const u of ten) await E.phone(u, 1, E.AWAKE);
+    E.clock.t = SUN;
+    const paths = [];
+    const db = new Proxy(E.adb, { get(t, k) {
+      if (k === 'doc') return (path) => { paths.push(path); return t.doc(path); };
+      const v = t[k];
+      return typeof v === 'function' ? v.bind(t) : v;
+    } });
+    expect(await sendWeekly(E.deps({ db: db }))).toMatchObject({ seen: 10, sent: 10 });
+    ten.forEach((u) => expect(E.lastTo(u).data.body).toBe(BODY(30, 3, 'Todos a bordo')));
+    expect(paths.filter((x) => x.indexOf('profiles/') === 0).sort()).toEqual(ten.map((u) => 'profiles/' + u).sort()); // dez perfis, dez leituras
+  });
+
+  test('turmas que se cruzam (duas de 3 pessoas com a Caio nas duas): cada perfil dos cinco é lido uma vez só, e o de quem está fora, nenhuma', async () => {
+    await E.crew({ [ANA]: 'Ana', [BIA]: 'Bia', [CAIO]: 'Caio' }, { [ANA]: { day: SUNDAY, wm: 7 }, [BIA]: { day: SUNDAY, wm: 7 }, [CAIO]: { day: SUNDAY, wm: 7 } });
+    await E.crew({ [CAIO]: 'Caio', [DUDA]: 'Duda', [EDU]: 'Edu' }, { [CAIO]: { day: SUNDAY, wm: 7 }, [DUDA]: { day: SUNDAY, wm: 7 }, [EDU]: { day: SUNDAY, wm: 7 } });
+    await E.profile(FABI, 'Fabi', { day: SUNDAY, wm: 7 }); // alguém de fora das duas turmas, com perfil
+    const five = [ANA, BIA, CAIO, DUDA, EDU];
+    for (const u of five) await E.phone(u, 1, E.AWAKE);
+    E.clock.t = SUN;
+    const paths = [];
+    const db = new Proxy(E.adb, { get(t, k) {
+      if (k === 'doc') return (path) => { paths.push(path); return t.doc(path); };
+      const v = t[k];
+      return typeof v === 'function' ? v.bind(t) : v;
+    } });
+    expect(await sendWeekly(E.deps({ db: db }))).toMatchObject({ seen: 5, sent: 5 });
+    expect(paths.filter((x) => x.indexOf('profiles/') === 0).sort()).toEqual(five.map((u) => 'profiles/' + u).sort());
+    expect(E.lastTo(ANA).data.body).toBe(BODY(9, 3, 'Todos a bordo')); // a turma da Ana são 3 pessoas × 3 dias
+    expect(E.lastTo(CAIO).data.body).toBe(BODY(15, 3, 'Todos a bordo')); // a do Caio são as 5
+  });
+
+  test('uma leitura que falha não fica valendo: quem estava esperando por ela falha junto (e o erro vai para o registro), e quem vem depois tenta de novo e recebe o aviso', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => U('falha' + i)), names = {}, over = {};
+    ten.forEach((u, i) => { names[u] = 'Pessoa ' + i; over[u] = { day: SUNDAY, wm: 7 }; });
+    await E.crew(names, over);
+    for (const u of ten) await E.phone(u, 1, E.AWAKE);
+    E.clock.t = SUN;
+    let asked = 0;
+    const db = new Proxy(E.adb, { get(t, k) {
+      if (k === 'getAll') return (...refs) => {
+        if (!refs.some((r) => r && typeof r.path === 'string' && r.path.indexOf('profiles/') === 0)) return t.getAll(...refs);
+        asked++;
+        // só a primeira leitura de perfis cai, e devagar (200 ms), para as pessoas do primeiro grupo chegarem e ficarem esperando por ela
+        return asked === 1 ? new Promise((_, no) => { setTimeout(() => { no(new Error('falha de rede de mentira')); }, 200); }) : t.getAll(...refs);
+      };
+      const v = t[k];
+      return typeof v === 'function' ? v.bind(t) : v;
+    } });
+    const out = await sendWeekly(E.deps({ db: db }));
+    const fails = E.errors().filter((l) => l.m === 'resumo da semana falhou').length;
+    expect(out.seen).toBe(10);
+    expect(asked).toBeGreaterThanOrEqual(2); // a que caiu e, depois dela, a de quem chegou depois: ninguém herdou o erro de uma leitura que já tinha caído
+    expect(fails).toBeGreaterThanOrEqual(1);
+    expect(out.sent + fails).toBe(10); // cada pessoa recebeu o aviso ou deixou o erro no registro: ninguém ficou pendurada nem sumiu em silêncio
+    expect(out.sent).toBeGreaterThanOrEqual(2); // o segundo grupo (as 2 que sobram depois das 8 primeiras) sempre chega depois da falha
+    ten.filter((u) => E.sentTo(u).length).forEach((u) => { expect(E.sentTo(u)).toHaveLength(1); expect(E.lastTo(u).data.body).toBe(BODY(30, 3, 'Todos a bordo')); });
   });
 
   test('nada a contar, nada enviado: sem amigos, ninguém mais mostra os 7 dias, ou a turma não bateu a meta nenhuma vez', async () => {

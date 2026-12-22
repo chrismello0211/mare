@@ -289,36 +289,47 @@ describe('o sorteio: um desafio por semana e por mês, igual para todo mundo, se
   const weekNo = (mon) => (dn(mon) - 4) / 7;
   const monthNo = (key) => +key.slice(0, 4) * 12 + (+key.slice(5, 7) - 1);
   const epochAt = (eps, n) => { let e = 0; for (let x = 1; x < eps.length; x++) if (n >= eps[x].from) e = x; return e; };
-  it('de uma semana para a outra o desafio nunca repete, em 600 semanas (inclusive na virada para a lista maior); a cada volta de cada época saem todos, uma vez cada', () => {
-    let prev = '';
-    const eps = epochsOf(C.WEEKLY, weekNo), cycles = {};
+  // 1.15.0: de 28/12/2026 em diante (por 520 semanas) o desafio da semana é o do baralho com memória (tests/personal-deck.test.js); o baralho de épocas, que estes testes descrevem, segue valendo para as semanas de antes dessa data
+  // e para as que passam das 520 semanas dela (um relógio de celular maluco: de dezembro de 2036 em diante). Os dois trechos são conferidos aqui, com as voltas contadas como sempre.
+  const WEEK_SPAN = 520, inMemo = (n, from) => n >= from && n < from + WEEK_SPAN;
+  it('de uma semana para a outra o desafio nunca repete, nas semanas do baralho de épocas (as de antes de 28/12/2026 e as que passam de 520 semanas dela: 700 semanas no total); a cada volta de cada época saem todos, uma vez cada', () => {
+    let prev = '', seen = 0;
+    const eps = epochsOf(C.WEEKLY, weekNo), cycles = {}, memoFrom = weekNo(C.WEEK_DECK_FROM);
     expect(eps.length).toBe(5); // a de sempre (9), a de 23/11/2026 em diante (14), a de 7/12/2026 em diante (18), a de 21/12/2026 em diante (22) e a de 4/1/2027 em diante (25)
     expect([eps[0].pool.length, eps[1].pool.length, eps[2].pool.length, eps[3].pool.length, eps[4].pool.length]).toEqual([9, 14, 18, 22, 25]);
-    for (let i = 0; i < 600; i++) {
-      const mon = C.addDays('2026-01-05', i * 7), id = C.weekGoal(S, mon).c.id, n = weekNo(mon), e = epochAt(eps, n), cy = e + ':' + Math.floor((n - eps[e].from) / eps[e].pool.length);
+    for (let i = 0; i < 700; i++) {
+      const mon = C.addDays('2026-01-05', i * 7), n = weekNo(mon);
+      if (inMemo(n, memoFrom)) { prev = ''; continue; } // o trecho do baralho com memória não segue as épocas
+      const id = C.weekGoal(S, mon).c.id, e = epochAt(eps, n), cy = e + ':' + Math.floor((n - eps[e].from) / eps[e].pool.length);
+      seen++;
       expect(id, mon).not.toBe(prev);
       prev = id;
       (cycles[cy] = cycles[cy] || []).push(id);
       expect(eps[e].pool.map((c) => c.id), 'a carta de ' + mon + ' é da lista da época').toContain(id);
     }
+    expect(seen).toBe(700 - WEEK_SPAN); // 51 semanas de 2026 e 129 depois do trecho do baralho com memória
     let full = 0;
     Object.keys(cycles).forEach((cy) => { const e = +cy.split(':')[0]; if (cycles[cy].length === eps[e].pool.length) { full++; expect(cycles[cy].slice().sort(), 'volta ' + cy).toEqual(eps[e].pool.map((c) => c.id).sort()); } });
-    expect(full).toBe(25); // 21 voltas inteiras de 25 semanas na última época (548 semanas) e 4 de 9 na primeira (46 semanas; a primeira volta já começa no meio); as épocas de 2 semanas não completam volta
+    expect(full).toBe(8); // 4 voltas de 9 na primeira época (as 46 semanas de 2026 até 16/11; a primeira volta já começa no meio) e 4 de 25 na última, depois do trecho do baralho com memória; as épocas de 2 semanas não completam volta
   });
-  it('de um mês para o outro nunca repete, em 200 meses (inclusive na virada para a lista maior); a cada volta de cada época saem todos', () => {
-    let prev = '';
-    const eps = epochsOf(C.MONTHLY, monthNo), cycles = {};
+  it('de um mês para o outro nunca repete, nos meses do baralho de épocas (os de antes de fevereiro de 2027 e os que passam de 120 meses dele: 200 meses no total); a cada volta de cada época saem todos', () => {
+    let prev = '', seen = 0;
+    const eps = epochsOf(C.MONTHLY, monthNo), cycles = {}, memoFrom = monthNo(C.MONTH_DECK_FROM);
     expect([eps[0].pool.length, eps[1].pool.length, eps[2].pool.length, eps[3].pool.length, eps[4].pool.length]).toEqual([7, 12, 16, 20, 23]);
     for (let i = 0; i < 200; i++) {
-      const y = 2026 + Math.floor(i / 12), mo = i % 12, key = y + '-' + (mo < 9 ? '0' : '') + (mo + 1), id = C.monthGoal(S, key + '-10').c.id, n = monthNo(key), e = epochAt(eps, n), cy = e + ':' + Math.floor((n - eps[e].from) / eps[e].pool.length);
+      const y = 2026 + Math.floor(i / 12), mo = i % 12, key = y + '-' + (mo < 9 ? '0' : '') + (mo + 1), n = monthNo(key);
+      if (n >= memoFrom && n < memoFrom + 120) { prev = ''; continue; } // o trecho do baralho com memória (120 meses a partir de fevereiro de 2027)
+      const id = C.monthGoal(S, key + '-10').c.id, e = epochAt(eps, n), cy = e + ':' + Math.floor((n - eps[e].from) / eps[e].pool.length);
+      seen++;
       expect(id, key).not.toBe(prev);
       prev = id;
       (cycles[cy] = cycles[cy] || []).push(id);
       expect(eps[e].pool.map((c) => c.id), 'a carta de ' + key + ' é da lista da época').toContain(id);
     }
+    expect(seen).toBe(200 - 120); // 13 meses de 2026 e janeiro de 2027, e os 67 depois do trecho do baralho com memória (de fevereiro de 2037 em diante)
     let full = 0;
     Object.keys(cycles).forEach((cy) => { const e = +cy.split(':')[0]; if (cycles[cy].length === eps[e].pool.length) { full++; expect(cycles[cy].slice().sort(), 'volta ' + cy).toEqual(eps[e].pool.map((c) => c.id).sort()); } });
-    expect(full).toBe(8); // 8 voltas inteiras de 23 meses na última época (186 meses); a primeira época (11 meses) começa e termina no meio de uma volta de 7 e as de 1 mês não completam volta
+    expect(full).toBe(2); // 2 voltas inteiras de 23 meses na última época, depois do trecho do baralho com memória; a primeira época (11 meses) começa e termina no meio de uma volta de 7 e as de 1 mês não completam volta
   });
   it('a ordem muda de uma volta para a outra (não é a mesma lista repetida) e o sorteio é o mesmo toda vez que se pergunta', () => {
     const run = (from) => { const o = []; for (let i = 0; i < 9; i++) o.push(C.weekGoal(S, C.addDays(from, i * 7)).c.id); return o.join(); };
@@ -1543,16 +1554,26 @@ describe('a leva da 1.14.0 não muda o passado: a foto das escolhas da 1.13.0', 
     expect([i, fx.days.e.length, fx.days.h.length]).toEqual([49, 49, 49]);
     expect(C.addDays(fx.days.to, 1)).toBe(firstAfter(C.MISSIONS_EASY.concat(C.MISSIONS_HARD), fx.days.to)); // a foto vai até a véspera da primeira estreia da 1.14.0
   });
-  it('o desafio de cada semana (23/11 a 28/12), o do mês (dezembro a fevereiro), o da turma de cada semana de 2026 (até 7/12) e o da turma do mês de dezembro de 2026 saem como na 1.13.0 (a turma de 14/12 em diante e de janeiro em diante é a do baralho com memória da 1.14.2)', () => {
+  it('o desafio de cada semana (23/11 a 21/12), o do mês (dezembro e janeiro), o da turma de cada semana de 2026 (até 7/12) e o da turma do mês de dezembro de 2026 saem como na 1.13.0 (a semana de 28/12 e o mês de fevereiro são do baralho com memória da 1.15.0, e a turma de 14/12 em diante e de janeiro em diante é a do baralho com memória da 1.14.2)', () => {
     const bad = [];
-    let i = 0;
-    for (let m = fx.weeks.from; m <= fx.weeks.to; m = C.addDays(m, 7), i++) if (C.weekGoal(S, m).c.id !== fx.weekly[at(fx.weeks.w, i)]) bad.push('semana ' + m);
+    let i = 0, cwk = 0, cm = 0;
+    for (let m = fx.weeks.from; m <= fx.weeks.to; m = C.addDays(m, 7), i++) {
+      if (m >= C.WEEK_DECK_FROM) continue; // 1.15.0: de 28/12 em diante o desafio da semana não repete as 8 semanas anteriores (tests/personal-deck.test.js e picks-1.15.0.json)
+      cwk++;
+      if (C.weekGoal(S, m).c.id !== fx.weekly[at(fx.weeks.w, i)]) bad.push('semana ' + m);
+    }
     expect(i).toBe(6);
+    expect(cwk).toBe(5); // 23/11, 30/11, 7/12, 14/12 e 21/12
     expect(C.addDays(fx.weeks.to, 7)).toBe(firstAfter(C.WEEKLY, fx.weeks.to));
     expect([fx.months.from, fx.months.to, fx.months.mo.length]).toEqual(['2026-12', '2027-02', 3]);
     for (let d2 = 1; d2 <= 28; d2++) {
-      ['2026-12-' + dd(d2), '2027-01-' + dd(d2), '2027-02-' + dd(d2)].forEach((k, j) => { if (C.monthGoal(S, k).c.id !== fx.monthly[at(fx.months.mo, j)]) bad.push('mês ' + k); });
+      ['2026-12-' + dd(d2), '2027-01-' + dd(d2), '2027-02-' + dd(d2)].forEach((k, j) => {
+        if (k.slice(0, 7) >= C.MONTH_DECK_FROM) return; // 1.15.0: de fevereiro de 2027 em diante o desafio do mês não repete os 4 meses anteriores (tests/personal-deck.test.js e picks-1.15.0.json)
+        if (d2 === 1) cm++;
+        if (C.monthGoal(S, k).c.id !== fx.monthly[at(fx.months.mo, j)]) bad.push('mês ' + k);
+      });
     }
+    expect(cm).toBe(2); // dezembro de 2026 e janeiro de 2027
     expect(firstAfter(C.MONTHLY, fx.months.to)).toBe('2027-03'); // fevereiro de 2027 é o último mês da lista da 1.13.0
     i = 0;
     let cw = 0, cmo = 0;
@@ -1580,11 +1601,12 @@ describe('a leva da 1.14.0 não muda o passado: a foto das escolhas da 1.13.0', 
     expect(newDays).toBeGreaterThan(20);
     const lap = (n, f) => { const out = []; for (let i = 0; i < n; i++) out.push(f(i)); return out.sort(); };
     const ids = (l) => l.map((c) => c.id).sort();
-    // a época nova abre uma volta do zero: as 25 semanas (os 23 meses, as 12 semanas da turma) a partir da estreia trazem cada desafio da lista inteira uma vez
+    // as 25 semanas (os 23 meses, as 12 semanas da turma) de uma volta trazem cada desafio da lista inteira uma vez. O desafio da semana e o do mês não seguem mais as épocas: desde a 1.15.0 são o baralho com memória, que abre a
+    // primeira volta em 28/12/2026 (fevereiro de 2027) com as cartas de então, deixa as novas de 4/1 (março) entrarem na volta em andamento e fecha a volta com as 25 (23) cartas, uma vez cada
     expect(C.WEEKLY.length).toBeGreaterThanOrEqual(25);
-    expect(lap(25, (i) => C.weekGoal(S, C.addDays('2027-01-04', i * 7)).c.id)).toEqual(ids(C.WEEKLY.filter((c) => !c.since || c.since <= '2027-01-04')));
-    expect(lap(23, (i) => C.monthGoal(S, ymAt(2027, 3, i) + '-10').c.id)).toEqual(ids(C.MONTHLY.filter((c) => !c.since || c.since <= '2027-03')));
-    // (a turma já não segue as épocas: desde a 1.14.2 ela é o baralho com memória, que abre a primeira volta em 14/12/2026 e a segunda em 1/3/2027, 11 semanas depois porque a carta que a semana de 14/12 já mostrava conta como sorteada)
+    expect(lap(25, (i) => C.weekGoal(S, C.addDays('2026-12-28', i * 7)).c.id)).toEqual(ids(C.WEEKLY.filter((c) => !c.since || c.since <= '2027-01-04')));
+    expect(lap(23, (i) => C.monthGoal(S, ymAt(2027, 2, i) + '-10').c.id)).toEqual(ids(C.MONTHLY.filter((c) => !c.since || c.since <= '2027-03')));
+    // (a turma também não segue as épocas: desde a 1.14.2 ela é o baralho com memória, que abre a primeira volta em 14/12/2026 e a segunda em 1/3/2027, 11 semanas depois porque a carta que a semana de 14/12 já mostrava conta como sorteada)
     expect(lap(12, (i) => C.crewInfo(S, Z2, C.addDays('2027-03-01', i * 7), C.addDays('2027-03-01', i * 7)).c.id)).toEqual(ids(C.CREW_CHALLENGES.filter((c) => !c.since || c.since <= '2027-01-04')));
     // e seguem as voltas seguintes: nenhum desafio sai duas vezes seguidas, também na virada da época (4/1 e março)
     const w = []; for (let i = -1; i < 60; i++) w.push(C.weekGoal(S, C.addDays('2027-01-04', i * 7)).c.id);

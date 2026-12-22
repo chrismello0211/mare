@@ -503,8 +503,8 @@ describe('1.2.0: a turma única, a meta batida e o resumo da semana', () => {
     expect(P.weekMessage({ hits: 3, total: 14, mine: 1, monthWon: 'Turma firme', month: 'y'.repeat(40) }).body).toContain('desafio do mês de ' + 'y'.repeat(12) + ': Turma firme');
     expect(P.weekMessage({ hits: 3, total: 14, mine: 1, monthWon: 'Turma firme', month: 'y'.repeat(40) }).body).not.toContain('y'.repeat(13));
   });
-  it('weekMessage com a vitória do mês: cada um dos 4 desafios mensais da turma sai inteiro (nenhum título passa de 60 letras), com cada nome de mês', () => {
-    expect(C.CREW_MONTHLY.length).toBe(4);
+  it('weekMessage com a vitória do mês: cada um dos 7 desafios mensais da turma sai inteiro (nenhum título passa de 60 letras), com cada nome de mês', () => {
+    expect(C.CREW_MONTHLY.length).toBe(7);
     C.CREW_MONTHLY.forEach((c) => {
       expect(c.t.length).toBeLessThanOrEqual(60);
       C.MONTH_NAMES.forEach((m) => {

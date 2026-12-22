@@ -1,5 +1,6 @@
-// Maré — testes de interface do desafio da turma (1.11.0 a 1.14.0): a linha em "Desafios", na Hoje, e o cartão da aba Amigos; a festa quando a turma vence (com as medalhas Remando juntos e Time da maré, e Navegando juntos e Frota da maré para o mês);
-// o "falta só você"; a segunda-feira de tolerância; quem entra na conta; a turma sozinha e a pausa; o que a Jornada mostra; o desafio do MÊS da turma (1.13.0: a linha "Deste mês" em Amigos); e o leiaute em qualquer tela, em cada regra da semana e do mês. A conta em si
+// Maré — testes de interface do desafio da turma (1.11.0 a 1.15.0): a linha em "Desafios", na Hoje, e o cartão da aba Amigos; a festa quando a turma vence (com as medalhas Remando juntos e Time da maré, e Navegando juntos e Frota da maré para o mês);
+// o "falta só você"; a segunda-feira de tolerância; quem entra na conta; a turma sozinha e a pausa; o que a Jornada mostra; o desafio do MÊS da turma (1.13.0: a linha "Deste mês" em Amigos; 1.15.0: também a quarta linha da Hoje, "Desafio do mês da turma", e as
+// três regras novas do mês); e o leiaute em qualquer tela, em cada regra da semana e do mês. A conta em si
 // (as regras da semana, quem entra, a grade da semana) está em tests/crew-challenge.test.js e a do mês em tests/crew-month.test.js; aqui se confere o que aparece na tela e o que fica guardado. Qualquer erro de JavaScript na página reprova.
 // O desafio da turma sai da DATA e da semana de cada amigo (a máscara wm do perfil, que o bit 0 é o dia de hoje), então cada teste fixa o relógio (page.clock.install: ele segue andando, mas parte do
 // meio-dia desse dia, em São Paulo) e monta a semana dos amigos à mão. A semana em que cada desafio cai é achada com o core.js, que sorteia como o app, e não escrita à mão.
@@ -355,10 +356,11 @@ test('sozinho, com amigos que sumiram ou estão em pausa, com o meu progresso em
   await expect(p2.locator('.rk')).toBeVisible(); // a turma está lá (o ranking), só não há conta para o desafio
   await expect(p2.locator('.crw-c')).toHaveCount(0);
   await p2.close();
-  // (c) eu em pausa: a Hoje não tem a linha; o cartão de Amigos explica; mostrar o progresso de novo traz tudo de volta
+  // (c) eu em pausa: a Hoje não tem a linha (nem a da semana nem, desde a 1.15.0, a do mês: os amigos daqui já publicam os dias do mês, então com o progresso à mostra são duas); o cartão de Amigos explica; mostrar o progresso de novo traz tudo de volta
   const p3 = await another(page);
-  await openAt(p3, THU_CROWD, [mk(UID.bia, 'Bia', 0b1111), mk(UID.caio, 'Caio', 0b1100)], { rows: [HIT(3), HIT(2), HIT(1)], todayMl: 900 });
-  await expect(p3.locator('#tChallenges .crw')).toHaveCount(1);
+  await openAt(p3, THU_CROWD, [mk(UID.bia, 'Bia', 0b1111, { mm: 20, mp: 25 }), mk(UID.caio, 'Caio', 0b1100, { mm: 10, mp: 12 })], { rows: [HIT(3), HIT(2), HIT(1)], todayMl: 900 });
+  await expect(p3.locator('#tChallenges .crw')).toHaveCount(2);
+  await expect(p3.locator('#tChallenges .ch-i')).toHaveCount(4);
   await tab(p3, 'Ajustes').click();
   const sw = p3.getByRole('switch', { name: 'Mostrar meu progresso do dia aos amigos' });
   await sw.click(); // pausa
@@ -375,10 +377,11 @@ test('sozinho, com amigos que sumiram ou estão em pausa, com o meu progresso em
   await sw.click(); // volta a mostrar
   await expect(sw).toHaveAttribute('aria-checked', 'true');
   await tab(p3, 'Hoje').click();
-  await expect(p3.locator('#tChallenges .crw')).toHaveCount(1);
+  await expect(p3.locator('#tChallenges .crw')).toHaveCount(2);
+  await expect(p3.locator('#tChallenges .ch-i')).toHaveCount(4);
   await expect(p3.locator('#tChallenges .card-h small')).toHaveText('semana, mês e turma');
   await tabF(p3).click();
-  await expect(p3.locator('.crw-c .crw')).toHaveCount(1);
+  await expect(p3.locator('.crw-c .crw')).toHaveCount(2);
   await expect(p3.locator('.crw-n')).toHaveCount(0);
   await p3.close();
   // (d) amigos desligados neste aparelho: nada de turma
@@ -389,7 +392,8 @@ test('sozinho, com amigos que sumiram ou estão em pausa, com o meu progresso em
 });
 
 /* ---------- o desafio do mês da turma (1.13.0) ---------- */
-// Uma linha a mais no cartão de Amigos ("Deste mês", depois da "Desta semana"); a Hoje segue só com a da semana. A conta vem do que cada amigo publica no perfil: mm (os dias deste mês em que bateu a meta, até o dia do
+// Uma linha a mais no cartão de Amigos ("Deste mês", depois da "Desta semana"); desde a 1.15.0 a Hoje também a mostra, como a quarta linha de "Desafios", com o rótulo "Desafio do mês da turma" (a mesma linha, o mesmo andamento em dias e o mesmo
+// prazo). A conta vem do que cada amigo publica no perfil: mm (os dias deste mês em que bateu a meta, até o dia do
 // perfil) e mp (os do mês anterior). Quem ainda usa um app sem esses campos fica fora da conta do mês. A conta em si (as quatro regras, quem entra, a graça dos 7 primeiros dias) está em tests/crew-month.test.js; aqui se
 // confere o que aparece na tela, o que fica guardado e a festa. Desde a 1.14.0 o mês da turma também dá medalha (Navegando juntos, no primeiro mês, e Frota da maré, no terceiro) e entra na conta "Desafios da turma vencidos" da Jornada, à parte das semanas ("2 semanas e 1 mês"): as medalhas Remando juntos e Time da maré seguem contando só as semanas.
 const DEC17 = '2026-12-17'; // quinta-feira: dezembro tem 31 dias, o desafio é "Turma firme" (17 dias) e faltam 14 dias para fechar
@@ -399,16 +403,41 @@ const monthRow = (pg) => pg.locator('.crw-c .crw').nth(1); // a linha do mês: a
 const MBIA = () => mk(UID.bia, 'Bia', 0b1101, { mm: 20, mp: 25 });
 const MCAIO = (mm) => mk(UID.caio, 'Caio', 0b1100, { mm: mm, mp: 12 });
 
-test('o desafio do mês da turma fica só na aba Amigos, depois do da semana, com o andamento e o prazo, e acompanha o perfil dos amigos ao vivo', async ({ page }) => {
+test('o desafio do mês da turma aparece na Hoje, como a quarta linha, e na aba Amigos, depois do da semana, com o andamento e o prazo, e acompanha o perfil dos amigos ao vivo', async ({ page }) => {
   test.setTimeout(60000);
   // quinta-feira, 17/12/2026. Eu bati a meta em 3 dias do mês (14, 15 e 16); a Bia, em 20; o Caio, em 10. "Turma firme": 2 das 3 pessoas precisam de 17 dias, e só a Bia chegou lá
   await openAt(page, DEC17, [MBIA(), MCAIO(10)], { rows: [HIT(3), HIT(2), HIT(1)], todayMl: 900, medals: except(['cw1']) });
-  // na Hoje segue só a linha da semana: o mês da turma não entra lá
-  const ch = page.locator('#tChallenges');
-  await expect(ch.locator('.crw')).toHaveCount(1);
-  await expect(ch.locator('.ch-i')).toHaveCount(3);
-  await expect(ch).not.toContainText('Deste mês');
-  await expect(ch).not.toContainText('Turma firme');
+  // na Hoje (1.15.0) o mês da turma é a quarta linha de "Desafios": depois do desafio da semana, do do mês e do da turma da semana, com o rótulo "Desafio do mês da turma" e o mesmo andamento em dias da aba Amigos
+  const ch = page.locator('#tChallenges'), hrow = ch.locator('.ch-i').nth(3), hbar = hrow.locator('[role="progressbar"]');
+  await expect(ch.locator('.ch-i')).toHaveCount(4);
+  await expect(ch.locator('.crw')).toHaveCount(2);
+  await expect(ch.locator('.card-h small')).toHaveText('semana, mês e turma');
+  await expect(ch.locator('section.chl')).toHaveAttribute('aria-label', 'Desafios da semana, do mês e da turma');
+  await expect(ch.locator('.ch-i').nth(0).locator('.m-k')).toHaveText(/^Desafio da semana/);
+  await expect(ch.locator('.ch-i').nth(1).locator('.m-k')).toHaveText(/^Desafio do mês/);
+  await expect(ch.locator('.ch-i').nth(2).locator('.m-k')).toHaveText('Desafio da turma'); // a da semana vem antes da do mês
+  await expect(hrow).toHaveClass(/\bcrw\b/);
+  await expect(hrow.locator('.m-k')).toHaveText('Desafio do mês da turma');
+  await expect(hrow.locator('.m-ico')).toHaveText('⚓');
+  await expect(hrow.locator('.m-t')).toHaveText('Turma firme');
+  await expect(hrow.locator('.m-d')).toHaveText('Pelo menos 2 das 3 pessoas batem a meta em pelo menos 17 dias deste mês');
+  await expect(hrow.locator('.ch-f span').nth(0)).toHaveText('10 de 17 dias');
+  await expect(hrow.locator('.ch-f span').nth(1)).toHaveText('Termina em 14 dias');
+  await expect(hbar).toHaveAttribute('aria-label', 'Progresso do desafio do mês da turma');
+  await expect(hbar).toHaveAttribute('aria-valuenow', '59');
+  await expect(hbar).toHaveAttribute('aria-valuetext', '10 de 17 dias');
+  await expect(hrow).not.toHaveClass(/\b(done|wait)\b/);
+  await expect(ch).not.toContainText('Deste mês'); // o rótulo curto é só do cartão de Amigos
+  // o Caio abre o app e o perfil dele passa a dizer 18 dias: na Hoje a linha acompanha ao vivo, sem trocar de aba, e fica no "Falta você"
+  await page.evaluate((u) => window.__fake.person(u, { mm: 18 }), UID.caio);
+  await expect(hrow).toHaveClass(/\bwait\b/);
+  await expect(hrow.locator('.ch-f span').nth(0)).toHaveText('17 de 17 dias');
+  await expect(hrow.locator('.ch-f span').nth(1)).toHaveText('Falta você: mais 1 dia');
+  await expect(hbar).toHaveAttribute('aria-valuenow', '100');
+  await expect(ch.locator('.ch-i')).toHaveCount(4);
+  await page.evaluate((u) => window.__fake.person(u, { mm: 10 }), UID.caio); // (o perfil dele volta ao que era, para a aba Amigos começar do mesmo ponto)
+  await expect(hrow).not.toHaveClass(/\bwait\b/);
+  await expect(hrow.locator('.ch-f span').nth(0)).toHaveText('10 de 17 dias');
   await tabF(page).click();
   const card = page.locator('.crw-c');
   await expect(card).toBeVisible();
@@ -454,6 +483,87 @@ test('quem ainda usa um app sem os dias do mês fica fora da conta do mês, e se
   await expect(card.locator('.crw')).toHaveCount(1);
   await expect(card.locator('.crw .m-k')).toHaveText('Desta semana');
   await expect(card).not.toContainText('Deste mês');
+  // e na Hoje também: a linha do mês não aparece (só a da turma da semana), e o cabeçalho segue falando da turma por causa dela
+  await tab(page, 'Hoje').click();
+  const ch = page.locator('#tChallenges');
+  await expect(ch.locator('.ch-i')).toHaveCount(3);
+  await expect(ch.locator('.crw')).toHaveCount(1);
+  await expect(ch.locator('.crw .m-k')).toHaveText('Desafio da turma');
+  await expect(ch).not.toContainText('Desafio do mês da turma');
+  await expect(ch.locator('.card-h small')).toHaveText('semana, mês e turma');
+});
+
+test('na Hoje a linha do mês da turma nasce, anda e some ao vivo com os perfis dos amigos, sem eu sair da aba (e a da semana não se mexe)', async ({ page }) => {
+  test.setTimeout(60000);
+  // 17/12/2026 sem ninguém com a conta do mês: só a linha da turma da semana. Eu: 3 dias do mês na meta (14 a 16)
+  await openAt(page, DEC17, [mk(UID.bia, 'Bia', 0b1101), mk(UID.caio, 'Caio', 0b1100)], { rows: [HIT(3), HIT(2), HIT(1)], todayMl: 900, medals: except(['cw1']) });
+  const ch = page.locator('#tChallenges'), mrow = ch.locator('.crw').nth(1);
+  await expect(ch.locator('.ch-i')).toHaveCount(3);
+  await expect(ch.locator('.crw')).toHaveCount(1);
+  const weekOf = () => ch.locator('.crw').first().evaluate((e) => e.textContent + ' | ' + e.querySelector('[role="progressbar"]').getAttribute('aria-valuenow')); // o texto e a barra da linha da semana (o HTML inteiro muda com a animação da barra)
+  const week0 = await weekOf();
+  // a Bia passa a publicar os dias do mês (20): com ela e comigo há turma do mês, de 2 pessoas, e a linha nasce na Hoje
+  await page.evaluate((u) => window.__fake.person(u, { mm: 20, mp: 25 }), UID.bia);
+  await expect(ch.locator('.ch-i')).toHaveCount(4);
+  await expect(ch.locator('.crw')).toHaveCount(2);
+  await expect(mrow.locator('.m-k')).toHaveText('Desafio do mês da turma');
+  await expect(mrow.locator('.m-d')).toHaveText('As 2 pessoas batem a meta em pelo menos 17 dias deste mês');
+  await expect(mrow.locator('.ch-f span').nth(0)).toHaveText('3 de 17 dias'); // as duas precisam dos 17 dias: vale a que está atrás (eu, com 3)
+  await expect(mrow.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '18'); // 3 de 17
+  // o Caio também passa a publicar, com 3 dias (os mesmos que os meus): são 3 pessoas, e só o texto muda (a conta, 3 de 17 dias, é a mesma: quem decide a vitória é a 2ª mais adiantada, e ela segue com 3)
+  await page.evaluate((u) => window.__fake.person(u, { mm: 3, mp: 12 }), UID.caio);
+  await expect(mrow.locator('.m-d')).toHaveText('Pelo menos 2 das 3 pessoas batem a meta em pelo menos 17 dias deste mês');
+  await expect(mrow.locator('.ch-f span').nth(0)).toHaveText('3 de 17 dias');
+  // ele passa a 10 dias: agora a 2ª mais adiantada é ele, e a conta anda
+  await page.evaluate((u) => window.__fake.person(u, { mm: 10 }), UID.caio);
+  await expect(mrow.locator('.ch-f span').nth(0)).toHaveText('10 de 17 dias');
+  await expect(mrow.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '59');
+  // só os dias do Caio mudam (de 10 para 12): as pessoas e quantas já chegaram lá (só a Bia) seguem iguais, e a linha da Hoje acompanha mesmo assim
+  await page.evaluate((u) => window.__fake.person(u, { mm: 12 }), UID.caio);
+  await expect(mrow.locator('.ch-f span').nth(0)).toHaveText('12 de 17 dias');
+  await expect(mrow.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '71');
+  expect(await weekOf(), 'a linha da semana não muda com o mês').toBe(week0);
+  // os dois voltam a um app sem os dias do mês: sobra só eu e a linha do mês some (o cabeçalho segue falando da turma, por causa da linha da semana)
+  await page.evaluate((u) => window.__fake.person(u, { mm: null, mp: null }), UID.bia);
+  await page.evaluate((u) => window.__fake.person(u, { mm: null, mp: null }), UID.caio);
+  await expect(ch.locator('.ch-i')).toHaveCount(3);
+  await expect(ch.locator('.crw')).toHaveCount(1);
+  await expect(ch).not.toContainText('Desafio do mês da turma');
+  await expect(ch.locator('.card-h small')).toHaveText('semana, mês e turma'); // a da semana segue lá
+});
+
+// as regras que contam METAS (e não pessoas) também andam ao vivo na Hoje: a linha só se redesenha quando a conta do mês muda, e aqui nenhuma pessoa nova chega e nenhuma passa de um limite de dias
+for (const c of [
+  { dia: '2027-04-15', id: 'Maré do mês', antes: '32 de 51 metas', pctAntes: '63', quem: UID.caio, mm: 14, depois: '36 de 51 metas', pctDepois: '71', nota: 'o Caio vai de 10 a 14 dias: 2 + 20 + 14 = 36 metas' },
+  { dia: '2027-07-15', id: 'Todo remo conta', antes: '32 de 57 metas', pctAntes: '56', quem: UID.bia, mm: 30, depois: '38 de 57 metas', pctDepois: '67', nota: 'a Bia vai de 20 a 30 dias, mas só 26 contam (o teto de 85% dos dias): 2 + 26 + 10 = 38 metas, e não 42' },
+]) {
+  test('na Hoje a linha do mês em metas ("' + c.id + '") acompanha o perfil dos amigos ao vivo: ' + c.nota, async ({ page }) => {
+    test.setTimeout(60000);
+    // dia 15, eu com 2 dias do mês na meta, a Bia com 20 e o Caio com 10; a semana de hoje já vem vencida, para só o mês estar em jogo
+    await openAt(page, c.dia, [MBIA(), MCAIO(10)], { rows: [HIT(2), HIT(1)], todayMl: 900, crewWon: [0], medals: except(['cw1']) });
+    const mrow = page.locator('#tChallenges .crw').nth(1), bar = mrow.locator('[role="progressbar"]');
+    await expect(mrow.locator('.m-t')).toHaveText(c.id);
+    await expect(mrow.locator('.ch-f span').nth(0)).toHaveText(c.antes);
+    await expect(bar).toHaveAttribute('aria-valuenow', c.pctAntes);
+    await page.evaluate((a) => window.__fake.person(a[0], { mm: a[1] }), [c.quem, c.mm]);
+    await expect(mrow.locator('.ch-f span').nth(0)).toHaveText(c.depois);
+    await expect(bar).toHaveAttribute('aria-valuenow', c.pctDepois);
+    await expect(bar).toHaveAttribute('aria-valuetext', c.depois);
+    await expect(page.locator('#tChallenges .ch-i')).toHaveCount(4);
+  });
+}
+
+test('na Hoje a turma do mês aparece mesmo quando a da semana não existe (a conta de cada uma é independente) e o cabeçalho acompanha', async ({ page }) => {
+  test.setTimeout(60000);
+  // só a Bia publica os dias do mês, e ela está sem a semana (wm nulo): há 2 pessoas para o mês (eu e ela) e nenhuma turma na semana
+  await openAt(page, DEC17, [mk(UID.bia, 'Bia', null, { mm: 20, mp: 25 })], { rows: [HIT(3), HIT(2), HIT(1)], todayMl: 900 });
+  const ch = page.locator('#tChallenges');
+  await expect(ch.locator('.ch-i')).toHaveCount(3);
+  await expect(ch.locator('.crw')).toHaveCount(1);
+  await expect(ch.locator('.crw .m-k')).toHaveText('Desafio do mês da turma');
+  await expect(ch.locator('.crw .m-t')).toHaveText('Turma firme');
+  await expect(ch.locator('.card-h small')).toHaveText('semana, mês e turma');
+  await expect(ch.locator('section.chl')).toHaveAttribute('aria-label', 'Desafios da semana, do mês e da turma');
 });
 
 test('"Falta você" diz quantos dias do mês ainda faltam dos 4 que a vitória pede de mim', async ({ page }) => {
@@ -461,12 +571,17 @@ test('"Falta você" diz quantos dias do mês ainda faltam dos 4 que a vitória p
   // a turma já fechou a conta: a Bia (20 dias) e o Caio (18) passaram dos 17
   const friends = [MBIA(), MCAIO(18)];
   await openAt(page, DEC17, friends, { rows: [HIT(1)], todayMl: 900, medals: except(['cw1']) }); // eu: 1 dia do mês na meta (o 16)
+  const hrow = (pg) => pg.locator('#tChallenges .crw').nth(1); // a mesma linha, na Hoje (1.15.0)
+  await expect(hrow(page)).toHaveClass(/\bwait\b/);
+  await expect(hrow(page).locator('.ch-f span').nth(1)).toHaveText('Falta você: mais 3 dias');
+  await expect(hrow(page).locator('.ch-f span').nth(0)).toHaveText('17 de 17 dias');
   await tabF(page).click();
   await expect(monthRow(page)).toHaveClass(/\bwait\b/);
   await expect(monthRow(page).locator('.ch-f span').nth(1)).toHaveText('Falta você: mais 3 dias');
   await expect(monthRow(page).locator('.ch-f span').nth(0)).toHaveText('17 de 17 dias');
   const p2 = await another(page);
   await openAt(p2, DEC17, friends, { rows: [HIT(2), HIT(1)], todayMl: 900, medals: except(['cw1']) }); // eu: 2 dias (15 e 16)
+  await expect(hrow(p2).locator('.ch-f span').nth(1)).toHaveText('Falta você: mais 2 dias');
   await tabF(p2).click();
   await expect(monthRow(p2).locator('.ch-f span').nth(1)).toHaveText('Falta você: mais 2 dias');
   await p2.close();
@@ -484,7 +599,8 @@ test('quando o dia que completa os 4 chega, a festa traz o desafio do mês e a m
   await expect(pop(page)).toHaveCount(0);
   expect(Object.keys((await stored(page)).crewWon)).toEqual([]);
   await tab(page, 'Hoje').click();
-  await expect(page.locator('#tChallenges .crw')).toHaveCount(1);
+  await expect(page.locator('#tChallenges .crw')).toHaveCount(2); // a da semana e a do mês (1.15.0)
+  await expect(page.locator('#tChallenges .crw').nth(1)).toHaveClass(/\bwait\b/);
   const heard0 = await touches(page);
   await cup(page, '250 ml').click(); // 2.850 ml: a meta de hoje, o 4º dia do mês
   await expect(pop(page)).toContainText('Você bateu a meta!'); // a festa da meta vem primeiro
@@ -504,6 +620,13 @@ test('quando o dia que completa os 4 chega, a festa traz o desafio do mês e a m
   expect(((await payload(page)).md2 || 0) & 8192, 'e a medalha das semanas segue sem aparecer (bit 13)').toBe(0);
   await expect.poll(() => touches(page), 'o perfil sai de novo para a nuvem (a turma só veria a medalha na próxima vez que algo mudasse)').toBeGreaterThan(heard0);
   await expect(pop(page)).toHaveCount(0, { timeout: 12000 }); // e a festa acaba: nada de cartão extra
+  // na Hoje a quarta linha já aparece vencida, sem trocar de aba, com o rótulo mais comprido ("Desafio do mês da turma · vencido ✓")
+  const hrow = page.locator('#tChallenges .crw').nth(1);
+  await expect(hrow).toHaveClass(/\bdone\b/);
+  await expect(hrow).not.toHaveClass(/\bwait\b/);
+  await expect(hrow.locator('.m-k')).toHaveText('Desafio do mês da turma · vencido ✓');
+  await expect(hrow.locator('.ch-f span').nth(0)).toHaveText('17 de 17 dias');
+  await expect(hrow.locator('.ch-f span').nth(1)).toHaveText('Vencido 🎉');
   // na aba Amigos a linha fica vencida; depois de vencida, nada desfaz (a Bia "perde" dias e a linha continua)
   await tabF(page).click();
   await expect(row).toHaveClass(/\bdone\b/);
@@ -559,21 +682,39 @@ test('a vitória do mês que chega pelo perfil de um amigo, sem eu beber nada, t
   await expect(pop(page)).toHaveCount(0, { timeout: 12000 });
 });
 
-// as quatro regras, cada uma num mês em que o app a sorteia (a data decide, igual para todo mundo; desde a 1.14.2 nenhum mês repete os 2 anteriores: dezembro de 2026 a Turma firme, janeiro de 2027 o Quase todos a bordo,
-// setembro de 2027 o Ritmo forte e dezembro de 2027 a Maré do mês; meses de 31 dias, menos setembro, que tem 30); no dia 15, com a mesma turma: eu com 2 dias, a Bia com 20 e o Caio com 10
-// [dia, id, emoji, título, descrição, o andamento, o % da barra, o prazo]. Desde a 1.14.1 as três regras que contam pessoas andam em DIAS (os da pessoa que decide a vitória: a 2ª mais adiantada de 3, ou a 3ª em "Quase todos")
+// as sete regras, cada uma num mês em que o app a sorteia (a data decide, igual para todo mundo; desde a 1.14.2 nenhum mês repete os 2 anteriores: dezembro de 2026 a Turma firme, janeiro de 2027 o Quase todos a bordo, e, com as três
+// regras novas da 1.15.0, que entram a partir de março de 2027: Craques da maré em março, Maré do mês em abril, Rumo certo em junho, Todo remo conta em julho e o Ritmo forte em setembro de 2027; a Maré do mês de novo em maio de 2028;
+// meses de 31 dias, menos abril, junho e setembro, que têm 30); no dia 15, com a mesma turma: eu com 2 dias, a Bia com 20 e o Caio com 10
+// [dia, id, emoji, título, descrição, o andamento, o % da barra, o prazo]. Desde a 1.14.1 as regras que contam pessoas andam em DIAS (os da pessoa que decide a vitória: a 2ª mais adiantada de 3, ou a 3ª em "Quase todos"); a Maré do mês e o
+// Todo remo conta (1.15.0, o teto de 26 dias por pessoa) andam em metas
 const MONTH_RULES = [
   ['2026-12-15', 'mmost', '⚓', 'Turma firme', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 17 dias deste mês', '10 de 17 dias', '59', 'Termina em 16 dias'],
   ['2027-01-15', 'mnear', '🚢', 'Quase todos a bordo', 'Cada pessoa da turma bate a meta em pelo menos 14 dias deste mês', '2 de 14 dias', '14', 'Termina em 16 dias'],
-  ['2027-12-15', 'mtotal', '🌊', 'Maré do mês', 'Juntos, a turma bate a meta 54 vezes neste mês: 18 por pessoa, em média', '32 de 54 metas', '59', 'Termina em 16 dias'],
+  ['2027-03-15', 'mstars', '⭐', 'Craques da maré', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 22 dias deste mês', '10 de 22 dias', '45', 'Termina em 16 dias'],
+  ['2027-04-15', 'mtotal', '🌊', 'Maré do mês', 'Juntos, a turma bate a meta 51 vezes neste mês: 17 por pessoa, em média', '32 de 51 metas', '63', 'Termina em 15 dias'],
+  ['2027-06-15', 'mrumo', '🧭', 'Rumo certo', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 15 dias deste mês', '10 de 15 dias', '67', 'Termina em 15 dias'],
+  ['2027-07-15', 'mremo', '🚣', 'Todo remo conta', 'Juntos, a turma bate a meta 57 vezes neste mês (até 26 dias por pessoa): 19 por pessoa, em média', '32 de 57 metas', '56', 'Termina em 16 dias'],
   ['2027-09-15', 'mhalf', '💪', 'Ritmo forte', 'Pelo menos 2 das 3 pessoas batem a meta em pelo menos 20 dias deste mês', '10 de 20 dias', '50', 'Termina em 15 dias'],
+  ['2028-05-15', 'mtotal', '🌊', 'Maré do mês', 'Juntos, a turma bate a meta 54 vezes neste mês: 18 por pessoa, em média', '32 de 54 metas', '59', 'Termina em 16 dias'],
 ];
+
 for (const m of MONTH_RULES) {
-  test('o desafio do mês "' + m[1] + '" (' + m[3] + '): o texto, a conta, a barra e o prazo na aba Amigos', async ({ page }) => {
+  test('o desafio do mês "' + m[1] + '" (' + m[3] + ', ' + m[0].slice(0, 7) + '): o texto, a conta, a barra e o prazo na Hoje e na aba Amigos', async ({ page }) => {
     test.setTimeout(60000);
     // a semana de hoje já vem vencida (crewWon), para só o mês estar em jogo
     await openAt(page, m[0], [MBIA(), MCAIO(10)], { rows: [HIT(2), HIT(1)], todayMl: 900, crewWon: [0], medals: except(['cw1']) });
     expect(C.crewMonthInfo(C.defaults(), [0, 0], m[0].slice(0, 7), m[0]).c.id, 'o mês sorteia essa regra').toBe(m[1]);
+    // a quarta linha da Hoje (1.15.0): a mesma conta, com o rótulo "Desafio do mês da turma"
+    const hrow = page.locator('#tChallenges .crw').nth(1);
+    await expect(page.locator('#tChallenges .crw')).toHaveCount(2);
+    await expect(hrow.locator('.m-k')).toHaveText('Desafio do mês da turma');
+    await expect(hrow.locator('.m-ico')).toHaveText(m[2]);
+    await expect(hrow.locator('.m-t')).toHaveText(m[3]);
+    await expect(hrow.locator('.m-d')).toHaveText(m[4]);
+    await expect(hrow.locator('.ch-f span').nth(0)).toHaveText(m[5]);
+    await expect(hrow.locator('.ch-f span').nth(1)).toHaveText(m[7]);
+    await expect(hrow.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', m[6]);
+    await expect(hrow).not.toHaveClass(/\b(done|wait)\b/);
     await tabF(page).click();
     const row = monthRow(page);
     await expect(row.locator('.m-k')).toHaveText('Deste mês');
@@ -596,6 +737,13 @@ test('o mês já vencido fica vencido: a linha diz "vencido", nenhuma festa repe
   await openAt(page, DEC17, [MBIA(), MCAIO(10)], { rows: [HIT(3), HIT(2), HIT(1)], todayMl: 900, crewWonMonths: [0], medals: except(['cw1']) });
   const before = (await stored(page)).crewWon;
   expect(Object.keys(before)).toEqual(['2026-12']);
+  // na Hoje (1.15.0) a quarta linha também diz "vencido", com o rótulo inteiro e a conta fechada (17 de 17), mesmo com o Caio em 10 dias no perfil
+  const hrow = page.locator('#tChallenges .crw').nth(1);
+  await expect(hrow).toHaveClass(/\bdone\b/);
+  await expect(hrow.locator('.m-k')).toHaveText('Desafio do mês da turma · vencido ✓');
+  await expect(hrow.locator('.m-t')).toHaveText('Turma firme');
+  await expect(hrow.locator('.ch-f span').nth(0)).toHaveText('17 de 17 dias');
+  await expect(hrow.locator('.ch-f span').nth(1)).toHaveText('Vencido 🎉');
   await tabF(page).click();
   const row = monthRow(page);
   await expect(row).toHaveClass(/\bdone\b/);
@@ -804,6 +952,17 @@ async function monthLook(pg, info, id, scheme, extra) {
   await seed(pg, { insignias: OCEAN, social: SOCIAL_ON, todayMl: 300, profile: { theme: scheme }, missions: [0], extras: [[0, 'e'], [0, 'h']], challenges: [['w', 0], ['m', 0]], crewWonMonths: done ? [0] : [] });
   await pg.goto('/');
   await expect(pg.locator('html')).toHaveAttribute('data-theme', scheme);
+  // a Hoje (1.15.0): "Desafios" com as quatro linhas (a da semana, a do mês, a da turma e a do mês da turma); a quarta, com o rótulo mais comprido ("Desafio do mês da turma · vencido ✓") e o aviso "Falta você: mais 4 dias", cabe em qualquer largura
+  await expect(pg.locator('#tChallenges .crw')).toHaveCount(2);
+  await pg.waitForTimeout(900);
+  const hrow = pg.locator('#tChallenges .crw').nth(1);
+  await expect(hrow.locator('.m-k')).toHaveText(done ? 'Desafio do mês da turma · vencido ✓' : 'Desafio do mês da turma');
+  await expect(hrow.locator('.ch-f span').nth(1)).toHaveText(done ? 'Vencido 🎉' : 'Falta você: mais 4 dias');
+  const h = await fits(pg, '#tChallenges section.chl');
+  expect(h.over, 'rolagem lateral na Hoje (' + tag + ')').toBeLessThanOrEqual(0);
+  expect(h.bad, 'blocos fora do cartão na Hoje (' + tag + ')').toEqual([]);
+  await pg.locator('#tChallenges').scrollIntoViewIfNeeded();
+  await pg.screenshot({ path: 'test-results/shots/' + info.project.name + ' - Hoje desafio do mês da turma ' + tag + '.png', fullPage: true });
   await pg.locator('#tabbar').getByRole('button', { name: /^Amigos/ }).click();
   await expect(pg.locator('.crw-c .crw')).toHaveCount(2);
   await pg.waitForTimeout(900); // as barras terminam de crescer
@@ -820,7 +979,7 @@ async function monthLook(pg, info, id, scheme, extra) {
   await pg.screenshot({ path: 'test-results/shots/' + info.project.name + ' - Amigos desafio do mês da turma ' + tag + '.png', fullPage: true });
 }
 for (const id of C.CREW_MONTHLY.map((c) => c.id)) {
-  test('layout: o desafio do mês da turma "' + id + '" (a linha do mês no cartão de Amigos) cabe em qualquer tela, no tema claro e no escuro', async ({ page }, info) => {
+  test('layout: o desafio do mês da turma "' + id + '" (a linha da Hoje e a do cartão de Amigos) cabe em qualquer tela, no tema claro e no escuro', async ({ page }, info) => {
     test.setTimeout(100000);
     await monthLook(page, info, id, 'light');
     const p2 = await another(page);
@@ -828,7 +987,7 @@ for (const id of C.CREW_MONTHLY.map((c) => c.id)) {
     await p2.close();
   });
 }
-test('layout: a linha do mês já vencida ("Deste mês · vencido ✓", o rótulo mais comprido) também cabe', async ({ page }, info) => {
+test('layout: a linha do mês já vencida ("Desafio do mês da turma · vencido ✓" na Hoje e "Deste mês · vencido ✓" em Amigos, os rótulos mais compridos) também cabe', async ({ page }, info) => {
   test.setTimeout(60000);
   await monthLook(page, info, 'mtotal', 'dark', { done: true });
 });

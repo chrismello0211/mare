@@ -152,7 +152,10 @@ export async function notifyHit(ch, d) {
 }
 // O resumo da semana: para cada pessoa que está agora no domingo das 19h. Devolve { seen, sent }.
 export async function sendWeekly(d) {
-  const now = d.now(), zones = zonesAt(now), out = { seen: 0, sent: 0 }, profiles = new Map(); // profiles: cópia desta rodada (uid → perfil ou null)
+  // profiles: cópia desta rodada (uid → perfil ou null); asked: a leitura de cada perfil (a PROMESSA, e não só o resultado). Antes (até a 1.14.2) só a cópia pronta era consultada, então quem chegava junto, no mesmo grupo de 8,
+  // abria a leitura de um perfil que outra pessoa já estava lendo (as pessoas de uma mesma turma recebem o aviso no mesmo domingo, e cada uma pedia os perfis da turma): a conta de leituras mudava de uma rodada para
+  // outra. Agora quem chega depois espera a leitura em andamento: cada perfil é lido uma vez só por rodada, e o aviso é o mesmo.
+  const now = d.now(), zones = zonesAt(now), out = { seen: 0, sent: 0 }, profiles = new Map(), asked = new Map();
   for (const part of chunks(zones, 30)) { // "in" aceita no máximo 30 valores
     // select: só o fuso, as escolhas de aviso e os aparelhos (o resto do documento da pessoa, que pode ser grande, nem sai do Firestore)
     const snap = await d.db.collection('users').where('tz', 'in', part).select('tz', 'social', 'fcm').get();
@@ -163,8 +166,13 @@ export async function sendWeekly(d) {
         try {
           const friends = await friendsOf(d.db, doc.id);
           if (!friends.length) return 0;
-          const ids = [doc.id].concat(friends), need = ids.filter((u) => !profiles.has(u));
-          if (need.length) { const have = await docsOf(d.db, 'profiles', need); need.forEach((u) => { profiles.set(u, have.get(u) || null); }); }
+          const ids = [doc.id].concat(friends), need = ids.filter((u) => !asked.has(u)); // tudo isto, até o `await`, roda sem ninguém passar na frente: nenhum perfil é pedido por duas pessoas
+          if (need.length) {
+            const read = docsOf(d.db, 'profiles', need).then((have) => { need.forEach((u) => { profiles.set(u, have.get(u) || null); }); });
+            need.forEach((u) => { asked.set(u, read); });
+            read.catch(() => { need.forEach((u) => { if (asked.get(u) === read) asked.delete(u); }); }); // uma leitura que falhou não fica valendo: quem vier depois tenta de novo
+          }
+          await Promise.all(ids.map((u) => asked.get(u)));
           const day = local(now, doc.data().tz).day, w = weekOfCrew(profiles, doc.id, ids, day);
           if (!w) return 0;
           const mw = monthWonOf(profiles, doc.id, ids, day); // só no primeiro domingo do mês, e só se a turma venceu o mês que fechou

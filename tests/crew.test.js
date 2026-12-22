@@ -15,7 +15,8 @@ import * as C from '../public/js/core.js';
 const HOUR = 3600e3;
 const at = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h || 0, mi || 0, 0);
 let seed = 1019;
-const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+// (1.15.0) mulberry32: o gerador de antes (seed × 1103515245 em ponto flutuante) perdia precisão e caía num ciclo curto, e os sorteios de turmas quase não variavam (umas 60 turmas diferentes em 3.000); este dá a variedade que os testes de "o servidor diz o mesmo que o app" supõem
+const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const pick = (l) => l[Math.floor(rnd() * l.length)];
 // Ids de gente de verdade: letras e números, 10 a 64 (os do login misturam maiúsculas e minúsculas)
 const uid = (n) => 'user' + String(n).padStart(6, '0') + (n % 3 === 0 ? 'Ab' : n % 3 === 1 ? 'zY' : 'Qq');
@@ -491,27 +492,44 @@ describe('monthOf e monthWonOf: o desafio da turma do MÊS, visto pelo servidor 
     expect(won(all('2027-01-01'), null, '2027-01-01')).toEqual(OK);
   });
   it('em cada primeiro domingo de 2027 a vitória do mês que fechou sai com o título da regra daquele mês e o nome certo (fevereiro com 28 dias, os meses de 30 e 31)', () => {
-    // dezembro de 2026 é o do baralho de antes; de janeiro de 2027 em diante, o baralho com memória da 1.14.2 (nenhum dos 2 meses anteriores)
-    const want = [['2027-01-03', 'Turma firme', 'dezembro'], ['2027-02-07', 'Quase todos a bordo', 'janeiro'], ['2027-03-07', 'Ritmo forte', 'fevereiro'], ['2027-04-04', 'Turma firme', 'março'],
-      ['2027-05-02', 'Maré do mês', 'abril'], ['2027-06-06', 'Ritmo forte', 'maio'], ['2027-07-04', 'Turma firme', 'junho'], ['2027-08-01', 'Quase todos a bordo', 'julho'],
-      ['2027-09-05', 'Maré do mês', 'agosto'], ['2027-10-03', 'Ritmo forte', 'setembro'], ['2027-11-07', 'Quase todos a bordo', 'outubro'], ['2027-12-05', 'Turma firme', 'novembro']];
+    // dezembro de 2026 é o do baralho de antes; de janeiro de 2027 em diante, o baralho com memória da 1.14.2 (nenhum dos 2 meses anteriores); de março de 2027 em diante entram as três regras da 1.15.0 (Craques da maré, Rumo certo e Todo remo conta)
+    const want = [['2027-01-03', 'Turma firme', 'dezembro'], ['2027-02-07', 'Quase todos a bordo', 'janeiro'], ['2027-03-07', 'Ritmo forte', 'fevereiro'], ['2027-04-04', 'Craques da maré', 'março'],
+      ['2027-05-02', 'Maré do mês', 'abril'], ['2027-06-06', 'Turma firme', 'maio'], ['2027-07-04', 'Rumo certo', 'junho'], ['2027-08-01', 'Todo remo conta', 'julho'],
+      ['2027-09-05', 'Turma firme', 'agosto'], ['2027-10-03', 'Ritmo forte', 'setembro'], ['2027-11-07', 'Rumo certo', 'outubro'], ['2027-12-05', 'Quase todos a bordo', 'novembro']];
     want.forEach(([today, t, m]) => {
       expect(new Date(Date.parse(today + 'T00:00:00Z')).getUTCDay()).toBe(0); // é domingo
       expect(+today.slice(8)).toBeLessThanOrEqual(7); // e o primeiro do mês
       const all = map({ [me]: mprof(31, 31, { day: today }), [f1]: mprof(31, 31, { day: today }), [f2]: mprof(31, 31, { day: today }) });
       expect([today, won(all, null, today)]).toEqual([today, { t: t, m: m }]);
     });
-    expect(new Set(want.map((w) => w[1]))).toEqual(new Set(C.CREW_MONTHLY.map((c) => c.t)));
+    expect(new Set(want.map((w) => w[1]))).toEqual(new Set(C.CREW_MONTHLY.map((c) => c.t))); // as sete regras saem em 2027
   });
-  it('os limites de cada regra são os do app: fevereiro de 2027 (28 dias) pede 18 dias na "Ritmo forte" (metade da turma); agosto (31) pede 18 por pessoa, em média, na "Maré do mês"; a pessoa que decide, um dia a menos, e a frase some', () => {
-    const FEB = '2027-03-07', AUG = '2027-09-05'; // os primeiros domingos de março e de setembro: fecham fevereiro (Ritmo forte) e agosto (Maré do mês)
+  it('os limites de cada regra são os do app: fevereiro de 2027 (28 dias) pede 18 dias na "Ritmo forte" (metade da turma); maio de 2028 (31) pede 18 por pessoa, em média, na "Maré do mês"; a pessoa que decide, um dia a menos, e a frase some', () => {
+    const FEB = '2027-03-07', MAY = '2028-06-04'; // os primeiros domingos de março de 2027 e de junho de 2028: fecham fevereiro de 2027 (Ritmo forte) e maio de 2028 (Maré do mês)
     const at = (today, a, b, c) => map({ [me]: mprof(0, a, { day: today }), [f1]: mprof(0, b, { day: today }), [f2]: mprof(0, c, { day: today }) });
     expect(won(at(FEB, 18, 18, 0), null, FEB)).toEqual({ t: 'Ritmo forte', m: 'fevereiro' }); // 3 pessoas pedem 2 com 18 dias ou mais (65% de 28)
     expect(won(at(FEB, 18, 17, 0), null, FEB)).toBeNull();
     expect(won(at(FEB, 31, 31, 31), null, FEB)).toEqual({ t: 'Ritmo forte', m: 'fevereiro' }); // 31 num mês de 28 conta 28
-    expect(won(at(AUG, 18, 18, 18), null, AUG)).toEqual({ t: 'Maré do mês', m: 'agosto' }); // 54 metas = 3 × 18
-    expect(won(at(AUG, 18, 18, 17), null, AUG)).toBeNull(); // 53
-    expect(won(at(AUG, 31, 20, 3), null, AUG)).toEqual({ t: 'Maré do mês', m: 'agosto' }); // a média é da turma: 54 também
+    expect(won(at(MAY, 18, 18, 18), null, MAY)).toEqual({ t: 'Maré do mês', m: 'maio' }); // 54 metas = 3 × 18
+    expect(won(at(MAY, 18, 18, 17), null, MAY)).toBeNull(); // 53
+    expect(won(at(MAY, 31, 20, 3), null, MAY)).toEqual({ t: 'Maré do mês', m: 'maio' }); // a média é da turma: 54 também
+  });
+  it('os limites das três regras de 2027 também são os do app (1.15.0): março (31 dias) pede 22 dias nos "Craques da maré" (um terço da turma), junho (30) pede 15 em "Rumo certo" (dois terços) e julho (31) pede 57 metas em "Todo remo conta", com teto de 26 dias por pessoa', () => {
+    const MAR = '2027-04-04', JUN = '2027-07-04', JUL = '2027-08-01'; // os primeiros domingos de abril, julho e agosto de 2027: fecham março (Craques da maré), junho (Rumo certo) e julho (Todo remo conta)
+    const at = (today, a, b, c) => map({ [me]: mprof(0, a, { day: today }), [f1]: mprof(0, b, { day: today }), [f2]: mprof(0, c, { day: today }) });
+    expect(won(at(MAR, 22, 22, 0), null, MAR)).toEqual({ t: 'Craques da maré', m: 'março' }); // 3 pessoas pedem 2 com 22 dias ou mais (70% de 31)
+    expect(won(at(MAR, 22, 21, 0), null, MAR)).toBeNull();
+    expect(won(at(MAR, 4, 31, 31), null, MAR)).toEqual({ t: 'Craques da maré', m: 'março' }); // eu preciso de 4 dias, não de 22
+    expect(won(at(MAR, 31, 31, 31), null, MAR)).toEqual({ t: 'Craques da maré', m: 'março' });
+    expect(won(at(JUN, 15, 15, 0), null, JUN)).toEqual({ t: 'Rumo certo', m: 'junho' }); // 2 das 3 com 15 dias ou mais (metade de 30)
+    expect(won(at(JUN, 15, 14, 0), null, JUN)).toBeNull();
+    expect(won(at(JUN, 4, 15, 15), null, JUN)).toEqual({ t: 'Rumo certo', m: 'junho' });
+    expect(won(at(JUL, 19, 19, 19), null, JUL)).toEqual({ t: 'Todo remo conta', m: 'julho' }); // 57 metas = 3 × 19
+    expect(won(at(JUL, 19, 19, 18), null, JUL)).toBeNull(); // 56
+    expect(won(at(JUL, 26, 26, 5), null, JUL)).toEqual({ t: 'Todo remo conta', m: 'julho' }); // a média é da turma: 57 também
+    expect(won(at(JUL, 31, 31, 0), null, JUL)).toBeNull(); // o teto: 26 + 26 + 0 = 52, um mês cheio não vale mais que 26 dias (na "Maré do mês" fecharia)
+    expect(won(at(JUL, 27, 26, 5), null, JUL)).toEqual({ t: 'Todo remo conta', m: 'julho' }); // 26 + 26 + 5 = 57: o 27º dia passa do teto
+    expect(won(at(JUL, 31, 5, 5), null, JUL)).toBeNull(); // 26 + 5 + 5 = 36: ninguém leva a turma sozinho
   });
   it('sem a minha conta (progresso em pausa, app antigo, sem perfil, perfil de um dia à frente) não há turma para mim: nada', () => {
     const friends = { [f1]: mprof(0, 31), [f2]: mprof(0, 31) };
@@ -560,7 +578,7 @@ describe('monthOf e monthWonOf: o desafio da turma do MÊS, visto pelo servidor 
     return out;
   };
   it('é a mesma conta do app (crewMonthDue) em milhares de turmas sorteadas, nos 7 primeiros dias do mês e nos outros, antes e depois da estreia', () => {
-    let wins = 0, quiet = 0; const titles = new Set(), names = new Set();
+    let wins = 0, quiet = 0; const titles = new Set(), names = new Set(), perRule = {};
     for (let i = 0; i < 3000; i++) {
       const today = addDays(pick(MONTHS), rnd() < 0.8 ? Math.floor(rnd() * 7) : 7 + Math.floor(rnd() * 21)), n = 2 + Math.floor(rnd() * 7), dens = 0.25 + rnd() * 0.75;
       const ids = Array.from({ length: n }, (_, k) => uid(2000 + k + i * 10)), profiles = new Map(), friends = [];
@@ -577,11 +595,12 @@ describe('monthOf e monthWonOf: o desafio da turma do MÊS, visto pelo servidor 
       const due = SO.crewMonthDue(S, friends, today).filter((x) => x.past), prev = ymPrev(today);
       const want = due.length ? { t: due[0].c.t, m: C.MONTH_NAMES[+prev.slice(5, 7) - 1] } : null;
       expect([today, n, CP.monthWonOf(profiles, ids[0], ids, today)]).toEqual([today, n, want]);
-      if (want) { wins++; titles.add(want.t); names.add(want.m); } else quiet++;
+      if (want) { wins++; titles.add(want.t); names.add(want.m); perRule[want.t] = (perRule[want.t] || 0) + 1; } else quiet++;
     }
     expect(wins).toBeGreaterThan(150); // o sorteio exercita os dois lados: há vitórias e há meses sem vitória
     expect(quiet).toBeGreaterThan(150);
-    expect(titles.size).toBe(4); // e as quatro regras do mês
+    expect(titles.size).toBe(7); // e as sete regras do mês (as quatro de 2026 e as três de março de 2027 em diante)
+    C.CREW_MONTHLY.forEach((c) => expect(perRule[c.t], c.t + ' ganhou poucas vezes').toBeGreaterThan(20)); // cada uma, várias vezes: o servidor e o app dizem o mesmo em todas
     expect(names.size).toBeGreaterThan(6);
   });
   it('se o MEU perfil é de uns dias atrás (o app tem dias que o perfil ainda não tem), o servidor pode deixar de dar uma vitória, mas nunca dá uma que o app não dá', () => {

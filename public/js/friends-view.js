@@ -98,7 +98,7 @@ function crewCard() {
   const g = crewGoal(S, SOC.st.friends, today());
   if (!g) return mine().share === false ? '<section class="card extras chl crw-c" aria-label="Desafio da turma"><div class="card-h"><h2>Desafio da turma</h2></div>' +
     '<p class="crw-n">Seu progresso está em pausa para os amigos, então você fica de fora do desafio da turma. Em Meu perfil dá para mostrá-lo de novo.</p></section>' : '';
-  // 1.13.0: a linha do mês fica só aqui (a Hoje segue com três linhas: semana, mês e turma); some enquanto não há turma do mês (menos de 2 pessoas com a conta do mês) e antes da estreia
+  // 1.13.0: a linha do mês da turma (1.15.0: a Hoje também a mostra, como quarta linha, com o rótulo "Desafio do mês da turma"); some enquanto não há turma do mês (menos de 2 pessoas com a conta do mês) e antes da estreia
   return '<section class="card extras chl crw-c" aria-label="Desafio da turma"><div class="card-h"><h2>Desafio da turma</h2><small>' + plural(g.n, 'pessoa', 'pessoas') + '</small></div>' +
     '<ul class="ex-list">' + crewRowHTML(g, null, 'Desta semana') + crewRowHTML(crewMonthGoal(S, SOC.st.friends, today()), null, 'Deste mês') + '</ul></section>';
 }
@@ -430,7 +430,7 @@ export function crewSig() {
   const g = crewGoal(S, SOC.st.friends, today());
   return g ? [g.key, g.c.id, g.n, g.have, g.need, g.mine, g.done, g.waiting].join() : mine().share === false ? 'pausa' : '';
 }
-// O mesmo para a linha do mês (só a aba Amigos a mostra, então só a assinatura dela a leva)
+// O mesmo para a linha do mês (a aba Amigos e, desde a 1.15.0, a Hoje)
 export function crewMonthSig() {
   const g = crewMonthGoal(S, SOC.st.friends, today());
   return g ? [g.key, g.c.id, g.n, g.have, g.need, g.days, g.mine, g.done, g.waiting].join() : '';

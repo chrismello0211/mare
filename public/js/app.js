@@ -13,13 +13,13 @@ import { isNative, reducedMotion, onMedia, haptic, registerSW, applyUpdate, relo
 import { TODAY_PARTS, todayView, historyView, journeyView, settingsView, onboardingView, OB_STEPS, tabbarHTML, othersSheet, otherNote,
   entrySheet, daySheet, installSheet, notifHelpSheet, dropOpts, dropOpts2, drop2Label, paceInfo, goalSumHTML, remNoteText, shareText,
   insigniaSheet, unlockSheet, newsSheet, fmtW } from './views.js';
-import { friendsView, friendSheet, profileSheet, codeSheet, aboutSheet, friendsSig, crewSig, inviteInfo, alertsOn, alertsNote, hitOn, weekOn, hitNote, weekNote } from './friends-view.js';
+import { friendsView, friendSheet, profileSheet, codeSheet, aboutSheet, friendsSig, crewSig, crewMonthSig, inviteInfo, alertsOn, alertsNote, hitOn, weekOn, hitNote, weekNote } from './friends-view.js';
 import { CACHE_KEY, cleanState, cleanNick, codeFromURL, normCode, validCode, inviteLink, inviteText, fmtCode, profilePayload, liveOf, myLive, turma,
   waveFor, seenWaves, arrivals, joinedText, rankId, errText, crewDue, crewMonthDue } from './social.js';
 import { cleanEmail, emailShort, createProblem, signInProblem, resetProblem, authText, isBadLogin, ACCT_KEY, MARK_KEY, cleanAcct, restorePlan, applyPlan, applyPrefs, achAhead, pgAhead, mergePg } from './account.js';
 import { createSheet, signinSheet, resetSheet, resetDoneSheet, deleteSheet } from './account-view.js';
 
-export const APP_VERSION = '1.14.2'; // aumente a cada deploy, junto com VERSION no sw.js
+export const APP_VERSION = '1.15.0'; // aumente a cada deploy, junto com VERSION no sw.js
 
 // Os cartões de novidades: só o mais novo (tip_news20, da 1.11.0) aparece; os de antes (1.2, 1.5, 1.6, 1.7, 1.9 e 1.10) já não voltam, mas ficam marcados como vistos
 // sempre que a pessoa vê o de agora, abre o painel, começa do zero ou chega por uma conta.
@@ -974,8 +974,8 @@ function refreshFriendsUI() {
   paintTabs();
   if (tab === 'today') {
     refreshPart('tCrew');
-    const cs = crewSig();
-    if (cs !== crSig) { crSig = cs; refreshPart('tChallenges'); const el = $('#tChallenges'); if (el) animBars(el); } // a linha do desafio da turma só se redesenha quando muda
+    const a = crewSig(), b = crewMonthSig(), cs = a || b ? a + '/' + b : ''; // 1.15.0: a linha do mês da turma também mora na Hoje
+    if (cs !== crSig) { crSig = cs; refreshPart('tChallenges'); const el = $('#tChallenges'); if (el) animBars(el); } // as linhas do desafio da turma (semana e mês) só se redesenham quando mudam
   } else if (tab === 'friends' && friendsSig() !== frSig && !typing()) render(true);
   refreshFriendSheet();
 }

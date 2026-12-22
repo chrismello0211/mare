@@ -264,6 +264,9 @@ const SINCE_1_13 = { day: '2026-12-21', week: '2026-12-21', month: '2027-02', cr
 // 1.14.0: mais uma leva, de novo duas semanas depois da anterior (segunda-feira 4/1/2027; as do mês, em março de 2027): 3 missões leves, 3 ousadas, 3 desafios da semana, 3 do mês e 2 desafios novos da turma.
 // tests/fixtures/picks-1.13.0.json trava as escolhas da 1.13.0 até a véspera destas datas (e picks-1.12.0.json, picks-1.11.0.json e picks-1.10.0.json, as de antes).
 const SINCE_1_14 = { day: '2027-01-04', week: '2027-01-04', month: '2027-03', crew: '2027-01-04' };
+// 1.15.0: três regras novas do desafio do mês da turma (CREW_MONTHLY), a primeira vez que essa lista ganha entradas depois da estreia: valem do mês de março de 2027 em diante (os de janeiro e fevereiro seguem como estão),
+// mais de dez semanas depois da publicação. tests/fixtures/picks-1.14.2.json trava as escolhas da 1.14.2 até a véspera desta data (janeiro e fevereiro de 2027) e picks-1.15.0.json as daqui em diante.
+const SINCE_1_15 = { crewMonth: '2027-03' };
 const poolAt = (pool, k) => pool.filter((m) => !m.since || m.since <= k); // as entradas que já valem no dia k (ou na semana, ou no mês: a chave de texto também compara)
 export const MISSIONS_EASY = [
   { id: 'ehalf', f: 'vol', e: '🌓', t: 'Chegue à metade da meta', p: (es, g) => counted(es, g) / (g / 2) },
@@ -637,13 +640,23 @@ function goalInfo(S, c, from, to, key, today) {
 }
 // O desafio da semana de `today` (e o do mês): { c, key (a segunda-feira ou AAAA-MM), from, to, have, need, days, max, at (instante em que foi guardado, ou 0),
 // done (guardado, ou já fechado agora), pct, over (não dá mais para fechar), toEnd (dias até o fim da janela) }
+// 1.15.0: o baralho com memória (memoDeck, da turma na 1.14.2) também nos desafios pessoais. As listas daqui são grandes (25 e 23 cartas), então um desafio quase nunca volta logo; mas o baralho de cima só impede o MESMO desafio
+// DUAS vezes seguidas, e nas viradas de volta e de época ele deixa sair A, B, A: o "Oito goles" (w8) saiu em 14/12/2026 e sairia de novo em 28/12. De segunda-feira 28/12/2026 em diante o desafio da semana não repete nenhum
+// dos 8 anteriores (dois meses); o do mês, de fevereiro de 2027 em diante, nenhum dos 4 anteriores (e as cartas novas, as de `since`, entram na volta em andamento em vez de recomeçar o baralho). O que veio antes é o baralho de sempre, carta por
+// carta. As datas ficam no futuro de propósito (nenhuma semana nem mês em andamento muda); a volta nasce já olhando para trás (`first`: o baralho de antes existe desde sempre) e sem carta queimada (`burn`: ninguém viu o 28/12 ainda).
+export const WEEK_DECK_FROM = '2026-12-28';
+export const WEEK_DECK_KEEP = 8;
+const WEEK_DECK = { from: weekNo(WEEK_DECK_FROM), first: -1e9, keep: WEEK_DECK_KEEP, span: 520, burn: false };
+export const MONTH_DECK_FROM = '2027-02';
+export const MONTH_DECK_KEEP = 4;
+const MONTH_DECK = { from: monthNo(MONTH_DECK_FROM), first: -1e9, keep: MONTH_DECK_KEEP, span: 120, burn: false };
 export function weekGoal(S, today) {
   const from = weekStart(today);
-  return goalInfo(S, deckPick(WEEKLY, weekNo(from), 'w', weekNo), from, addDays(from, 6), from, today);
+  return goalInfo(S, memoDeck(WEEKLY, weekNo, 'w', WEEK_DECK, weekNo(from)), from, addDays(from, 6), from, today);
 }
 export function monthGoal(S, today) {
   const from = monthStart(today), key = from.slice(0, 7);
-  return goalInfo(S, deckPick(MONTHLY, monthNo(key), 'm', monthNo), from, monthEnd(today), key, today);
+  return goalInfo(S, memoDeck(MONTHLY, monthNo, 'm', MONTH_DECK, monthNo(key)), from, monthEnd(today), key, today);
 }
 /* ---------- desafio da turma (1.11.0) ---------- */
 // Uma meta da semana (de segunda a domingo) para a turma toda, sorteada pela data como os desafios da semana e do mês: o mesmo para todo mundo e nunca o mesmo em duas semanas seguidas (desde a 1.14.2, de segunda-feira
@@ -719,7 +732,9 @@ export const CREW_MONTH_MINE = 4; // dias do mês em que eu preciso ter batido a
 export const CREW_MONTH_DECK_FROM = '2027-01';
 export const CREW_MONTH_DECK_KEEP = 2;
 const CREW_MONTH_DECK = { from: monthNo(CREW_MONTH_DECK_FROM), first: monthNo(CREW_MONTH_FROM), keep: CREW_MONTH_DECK_KEEP, span: 120, burn: false };
-const MF = { total: 0.58, most: 0.55, near: 0.45, half: 0.65 }; // a fração dos dias do mês que cada regra pede (calibrada por simulação: decisão 7 da Parte 23)
+const MF = { total: 0.58, most: 0.55, near: 0.45, half: 0.65, rumo: 0.5, stars: 0.7, remo: 0.62, cap: 0.85 }; // a fração dos dias do mês que cada regra pede (calibrada por simulação: decisão 7 da Parte 23; as quatro últimas, na Parte 27)
+const twoThirds = (n) => Math.max(2, Math.ceil((2 * n) / 3)); // "dois terços da turma" (1.15.0): nunca menos de 2 pessoas (todas, numa turma de 2 ou 3)
+const thirdOf = (n) => Math.max(2, Math.ceil(n / 3)); // "um terço da turma" (1.15.0): nunca menos de 2 pessoas
 const mneed = (f, D) => Math.round(f * D);
 const countsAt = (cs, k) => cs.filter((c) => c >= k).length; // quantas pessoas bateram a meta em pelo menos k dias do mês
 // 1.14.1: as regras que contam pessoas (todas menos a Maré do mês) levam `k(D)` = os dias do mês que cada pessoa precisa ter na meta. Com ele a barra e o texto da linha andam em DIAS desde o dia 1, em vez de ficarem
@@ -737,6 +752,18 @@ export const CREW_MONTHLY = [
   { id: 'mhalf', e: '💪', t: 'Ritmo forte', unit: 'pessoas', k: (D) => mneed(MF.half, D),
     d: (n, D) => (halfOf(n) === n ? 'As ' + n + ' pessoas batem' : 'Pelo menos ' + halfOf(n) + ' das ' + n + ' pessoas batem') + ' a meta em pelo menos ' + mneed(MF.half, D) + ' dias deste mês',
     calc: (cs, D) => ({ have: countsAt(cs, mneed(MF.half, D)), need: halfOf(cs.length) }) },
+  // 1.15.0 (a partir de SINCE_1_15.crewMonth, março de 2027): três regras de formato novo, todas pela constância (nunca quanto alguém bebeu), nenhuma fecha antes do dia 14 e nenhuma cobra uma pessoa só.
+  // "Rumo certo" é o meio-termo de "Turma firme" e "Quase todos a bordo" (dois terços da turma em metade dos dias); "Craques da maré" pede a frente da turma (um terço, nunca menos de 2 pessoas) em 70% dos dias, e
+  // "Todo remo conta" é uma média em que cada pessoa vale no máximo 85% dos dias do mês: ninguém leva a turma sozinho. Calibradas por simulação junto das de cima (Parte 27 do HANDOFF).
+  { id: 'mrumo', since: SINCE_1_15.crewMonth, e: '🧭', t: 'Rumo certo', unit: 'pessoas', k: (D) => mneed(MF.rumo, D),
+    d: (n, D) => (twoThirds(n) === n ? 'As ' + n + ' pessoas batem' : 'Pelo menos ' + twoThirds(n) + ' das ' + n + ' pessoas batem') + ' a meta em pelo menos ' + mneed(MF.rumo, D) + ' dias deste mês',
+    calc: (cs, D) => ({ have: countsAt(cs, mneed(MF.rumo, D)), need: twoThirds(cs.length) }) },
+  { id: 'mstars', since: SINCE_1_15.crewMonth, e: '⭐', t: 'Craques da maré', unit: 'pessoas', k: (D) => mneed(MF.stars, D),
+    d: (n, D) => (thirdOf(n) === n ? 'As ' + n + ' pessoas batem' : 'Pelo menos ' + thirdOf(n) + ' das ' + n + ' pessoas batem') + ' a meta em pelo menos ' + mneed(MF.stars, D) + ' dias deste mês',
+    calc: (cs, D) => ({ have: countsAt(cs, mneed(MF.stars, D)), need: thirdOf(cs.length) }) },
+  { id: 'mremo', since: SINCE_1_15.crewMonth, e: '🚣', t: 'Todo remo conta', unit: 'metas',
+    d: (n, D) => 'Juntos, a turma bate a meta ' + n * mneed(MF.remo, D) + ' vezes neste mês (até ' + mneed(MF.cap, D) + ' dias por pessoa): ' + mneed(MF.remo, D) + ' por pessoa, em média',
+    calc: (cs, D) => ({ have: cs.reduce((s, c) => s + Math.min(c, mneed(MF.cap, D)), 0), need: cs.length * mneed(MF.remo, D) }) },
 ];
 // O desafio da turma do mês ym ('AAAA-MM'), visto de today (um dia desse mês ou, nos primeiros dias do mês seguinte, o mês que acabou de fechar). counts = uma conta por pessoa (os dias do mês em que bateu a meta),
 // a minha primeiro. Devolve o mesmo que crewInfo (c, key = ym, n, text, unit, have, need, mine, ready, done, waiting, pct, at, toEnd), mais D (os dias do mês) e days e daysNeed (o andamento em dias, 1.14.1). null se a turma tem menos de 2 pessoas ou o mês é anterior a CREW_MONTH_FROM.

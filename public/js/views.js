@@ -19,7 +19,7 @@ import { badge } from './art.js';
 import { isIOS, isAndroid, iosVersion, isStandalone, isNative, canInstall, notifStatus } from './platform.js';
 import { att, btn, sbtn, sec, row, stack, sw, seg, empty, stat, tip, steps, shareIco, endsIn } from './kit.js';
 import { crewHTML, crewRowHTML, settingsFriendsHTML, tabDots } from './friends-view.js';
-import { crewGoal } from './social.js';
+import { crewGoal, crewMonthGoal } from './social.js';
 import { accountHTML, accountTip } from './account-view.js';
 
 /* ---------- peças ---------- */
@@ -141,11 +141,13 @@ function challengeRow(g, kind) {
     (g.done ? ' vencido\u00a0✓' : '') + '</span><span class="m-t">' + g.c.t + '</span><span class="m-d">' + g.c.d + '</span>' + xbar(g.key, p, 'Progresso do desafio ' + of, txt) +
     '<div class="ch-f"><span>' + txt + '</span><span>' + chlStatus(g) + '</span></div></div></li>';
 }
-// Com turma (1.11.0), o desafio da turma é a terceira linha: a meta da semana para todo mundo junto (a conta é do social.js, com a semana que cada amigo já mostra)
+// Com turma (1.11.0), o desafio da turma é a terceira linha: a meta da semana para todo mundo junto (a conta é do social.js, com a semana que cada amigo já mostra). Desde a 1.15.0 o desafio do MÊS da turma
+// (1.13.0) é a quarta, a mesma linha de Amigos, com o andamento em dias; ela só aparece quando a turma do mês existe (2 pessoas ou mais com a conta do mês, de dezembro de 2026 em diante)
 function challengesHTML() {
-  const k = today(), crew = crewRowHTML(crewGoal(S, SOC.st.friends, k), xbar), rows = challengeRow(weekGoal(S, k), 'w') + challengeRow(monthGoal(S, k), 'm') + crew;
-  return rows ? '<section class="card extras chl" aria-label="' + (crew ? 'Desafios da semana, do mês e da turma' : 'Desafios da semana e do mês') + '"><div class="card-h"><h2>Desafios</h2><small>' +
-    (crew ? 'semana, mês e turma' : 'semana e mês') + '</small></div><ul class="ex-list">' + rows + '</ul></section>' : '';
+  const k = today(), crew = crewRowHTML(crewGoal(S, SOC.st.friends, k), xbar), crewM = crewRowHTML(crewMonthGoal(S, SOC.st.friends, k), xbar, 'Desafio do mês da turma'), withCrew = !!(crew || crewM),
+    rows = challengeRow(weekGoal(S, k), 'w') + challengeRow(monthGoal(S, k), 'm') + crew + crewM;
+  return rows ? '<section class="card extras chl" aria-label="' + (withCrew ? 'Desafios da semana, do mês e da turma' : 'Desafios da semana e do mês') + '"><div class="card-h"><h2>Desafios</h2><small>' +
+    (withCrew ? 'semana, mês e turma' : 'semana e mês') + '</small></div><ul class="ex-list">' + rows + '</ul></section>' : '';
 }
 // Com "outros líquidos" desligado em Ajustes, esses registros ficam guardados, mas não aparecem nas listas.
 const shown = (es) => (othersOn() ? es : es.filter((e) => !isOther(e)));

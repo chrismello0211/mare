@@ -1,6 +1,7 @@
 // Maré — testes do baralho com memória da turma (1.14.2): de segunda-feira 14/12/2026 em diante o desafio da semana da turma não repete nenhum dos 3 desafios das semanas anteriores, e o do mês da turma,
 // de janeiro de 2027 em diante, nenhum dos 2 meses anteriores; antes disso o sorteio é o de sempre. Cobre a regra, a corrente (a conta semana a semana, que cada semana faz sobre as de antes), as voltas (cada carta
-// uma vez por volta), as cartas que estreiam no meio de uma volta, o plano B das listas pequenas, a ordem das perguntas, o servidor igual ao app e a foto das escolhas da 1.14.2. Rodar: npm test
+// uma vez por volta), as cartas que estreiam no meio de uma volta, o plano B das listas pequenas, a ordem das perguntas, o servidor igual ao app e a foto das escolhas da 1.14.2 (semanas e os meses de janeiro e fevereiro de 2027).
+// 1.15.0: os meses de março de 2027 em diante têm três regras novas (entram na volta em andamento); a foto deles é tests/fixtures/picks-1.15.0.json (tests/personal-deck.test.js).
 // As datas são fixas (2026 a 2040) e valem em qualquer fuso. A tela (a linha em Amigos e a festa) é conferida em tests/e2e-crew-challenge.spec.js.
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -69,13 +70,16 @@ describe('1.14.2: o baralho com memória do desafio da turma (a semana)', () => 
     expect(C.weekStart('2026-12-14')).toBe(C.CREW_DECK_FROM);
     expect(C.CREW_MONTH_DECK_FROM > C.CREW_MONTH_FROM).toBe(true); // depois do primeiro mês com desafio da turma: dezembro de 2026 já estava em andamento e fica como estava
   });
-  it('as listas têm sempre mais cartas do que a memória pede (senão a volta ficaria sem o que sortear): 6 na estreia das semanas e 12 depois; 4 nos meses', () => {
+  it('as listas têm sempre mais cartas do que a memória pede (senão a volta ficaria sem o que sortear): 6 na estreia das semanas e 12 depois; 4 nos meses e 7 de março de 2027 em diante', () => {
     expect(valid(C.CREW_CHALLENGES, FROM).length).toBe(6);
     expect(valid(C.CREW_CHALLENGES, '2027-01-04').length).toBe(12);
     expect(C.CREW_CHALLENGES.length).toBe(12);
-    expect(C.CREW_MONTHLY.length).toBe(4);
+    expect(valid(C.CREW_MONTHLY, MFROM).length).toBe(4);
+    expect(valid(C.CREW_MONTHLY, '2027-02').length).toBe(4);
+    expect(valid(C.CREW_MONTHLY, '2027-03').length).toBe(7);
+    expect(C.CREW_MONTHLY.length).toBe(7);
     expect(valid(C.CREW_CHALLENGES, FROM).length).toBeGreaterThan(C.CREW_DECK_KEEP + 1);
-    expect(C.CREW_MONTHLY.length).toBeGreaterThan(C.CREW_MONTH_DECK_KEEP + 1);
+    expect(valid(C.CREW_MONTHLY, MFROM).length).toBeGreaterThan(C.CREW_MONTH_DECK_KEEP + 1);
   });
   it('as semanas de antes da estreia são as de sempre (a foto da 1.13.0); a de 14/12 troca o "Fim de semana da turma", que seria o terceiro A, B, A, e ele só volta na segunda volta (a partir de 1/3/2027)', () => {
     ['2026-11-23', '2026-11-30', '2026-12-07'].forEach((m) => expect(wk(m), m).toBe(OLD_WEEK(m)));
@@ -153,16 +157,20 @@ describe('1.14.2: o baralho com memória do desafio do mês da turma', () => {
       expect(got, 'mês ' + ym).toBe(want[i]);
     }
   });
-  it('as voltas de 4 meses (a primeira abre em janeiro de 2027): cada uma traz os quatro desafios uma vez; em quaisquer 7 meses saem os quatro; cada um sai 30 vezes em 120 meses', () => {
-    for (let v = 0; v < 30; v++) expect(sorted(MCHAIN.slice(4 * v, 4 * v + 4)), 'volta ' + v).toEqual(['mhalf', 'mmost', 'mnear', 'mtotal']);
-    for (let i = 0; i + 7 <= MSEQ.length; i++) expect(new Set(MSEQ.slice(i, i + 7)).size, 'a partir do mês ' + i).toBe(4);
-    C.CREW_MONTHLY.forEach((c) => { expect(MCHAIN.filter((x) => x === c.id).length, c.id).toBe(30); });
+  it('as voltas (a primeira abre em janeiro de 2027): a primeira, com as 4 de antes e as 3 que entram em março, é de 7 meses (janeiro a julho) e traz as sete uma vez cada; as outras também, de 7 em 7 meses; em quaisquer 13 meses saem as sete; cada uma sai 17 vezes em 119 meses', () => {
+    expect(MCHAIN.slice(0, 2).every((id) => ['mtotal', 'mmost', 'mnear', 'mhalf'].indexOf(id) >= 0)).toBe(true); // janeiro e fevereiro de 2027: só as quatro de antes
+    for (let v = 0; v < 17; v++) expect(sorted(MCHAIN.slice(7 * v, 7 * v + 7)), 'volta ' + v).toEqual(sorted(ids(C.CREW_MONTHLY)));
+    for (let i = 0; i + 13 <= MSEQ.length - 1; i++) expect(new Set(MCHAIN.slice(i, i + 13)).size, 'a partir do mês ' + i).toBe(7);
+    C.CREW_MONTHLY.forEach((c) => { expect(MCHAIN.slice(0, 119).filter((x) => x === c.id).length, c.id).toBe(17); });
+    // a primeira volta: as três novas só saem de março (a posição 2 da corrente) em diante, e a sexta carta da volta é a última do saquinho, sem memória que atrapalhe
+    ['mrumo', 'mstars', 'mremo'].forEach((id) => expect(MCHAIN.indexOf(id), id).toBeGreaterThanOrEqual(2));
+    expect(MCHAIN.slice(0, 7)).toEqual(['mnear', 'mhalf', 'mstars', 'mtotal', 'mmost', 'mrumo', 'mremo']);
   });
   it('o que o sorteio de antes deixava passar: "Turma firme" em dezembro, "Quase todos a bordo" em janeiro e "Turma firme" de novo em fevereiro (A, B, A) já não acontece', () => {
     expect([OLD_MONTH('2026-12'), OLD_MONTH('2027-01'), OLD_MONTH('2027-02')]).toEqual(['mmost', 'mnear', 'mmost']);
     expect(MSEQ.slice(0, 3)).toEqual(['mmost', 'mnear', 'mhalf']);
     // e na virada de cada volta o primeiro desafio da volta nova nunca é um dos dois últimos da anterior
-    for (let v = 1; v < 30; v++) { const prev = MCHAIN.slice(4 * (v - 1), 4 * v); expect(prev.slice(2).indexOf(MCHAIN[4 * v]), 'volta ' + v).toBe(-1); expect(prev.slice(3).indexOf(MCHAIN[4 * v + 1]), 'volta ' + v).toBe(-1); }
+    for (let v = 1; v < 17; v++) { const prev = MCHAIN.slice(7 * (v - 1), 7 * v); expect(prev.slice(5).indexOf(MCHAIN[7 * v]), 'volta ' + v).toBe(-1); expect([prev[6], MCHAIN[7 * v]].indexOf(MCHAIN[7 * v + 1]), 'volta ' + v).toBe(-1); }
   });
 });
 
@@ -260,10 +268,19 @@ describe('1.14.2: o servidor vê o mesmo que o app', () => {
     });
     expect(CP.crewWonOf(map('2026-12-20'), me, [me, f1, f2], '2026-12-20')).toBe('Corrente da turma'); // a semana de 14/12: o "Fim de semana da turma" saiu
     const mprof = (day) => ({ nm: 'X', mc: 'concha', ins: [], pct: 0, met: false, st: 0, day: day, sh: true, mm: 31, mp: 31 });
-    [['2027-01-03', 'Turma firme'], ['2027-02-07', 'Quase todos a bordo'], ['2027-03-07', 'Ritmo forte'], ['2027-04-04', 'Turma firme']].forEach(([today, t]) => {
+    // o mês que fechou, no primeiro domingo do mês seguinte: dezembro a fevereiro são as quatro regras de 2026, e de março em diante entram as três de 2027 (Craques da maré, Rumo certo e Todo remo conta)
+    [['2027-01-03', 'Turma firme'], ['2027-02-07', 'Quase todos a bordo'], ['2027-03-07', 'Ritmo forte'], ['2027-04-04', 'Craques da maré'], ['2027-05-02', 'Maré do mês'], ['2027-06-06', 'Turma firme'],
+      ['2027-07-04', 'Rumo certo'], ['2027-08-01', 'Todo remo conta']].forEach(([today, t]) => {
       const m = new Map([[me, mprof(today)], [f1, mprof(today)], [f2, mprof(today)]]);
       expect(CP.monthWonOf(m, me, [me, f1, f2], today).t, today).toBe(t);
     });
+    // e o servidor diz o mesmo que o app em cada um dos 36 meses seguintes (a turma toda bateu a meta o mês inteiro)
+    for (let i = 0; i < 36; i++) {
+      const ym = ymAt('2027-03', i), next = ymAt('2027-03', i + 1);
+      let today = next + '-01'; while (new Date(Date.parse(today + 'T00:00:00Z')).getUTCDay() !== 0) today = C.addDays(today, 1); // o primeiro domingo do mês seguinte
+      const m = new Map([[me, mprof(today)], [f1, mprof(today)], [f2, mprof(today)]]);
+      expect([today, CP.monthWonOf(m, me, [me, f1, f2], today).t], today).toEqual([today, C.crewMonthInfo(S0(), [0, 0, 0], ym, ym + '-10').c.t]);
+    }
   });
 });
 
@@ -290,13 +307,44 @@ describe('a foto das escolhas da 1.14.2: o desafio da turma de cada semana de 14
     }
     expect(bad).toEqual([]);
   });
-  it('o desafio da turma de cada um dos 36 meses saem como na foto (e a segunda implementação diz o mesmo)', () => {
+  it('o desafio da turma de cada mês da foto até a véspera das regras novas (janeiro e fevereiro de 2027) sai como na foto, e a segunda implementação diz o mesmo; de março de 2027 em diante a foto é a da 1.15.0 (tests/personal-deck.test.js e picks-1.15.0.json)', () => {
     const want = refMonths(36), bad = [];
+    let cmp = 0;
     for (let i = 0; i < 36; i++) {
       const ym = ymAt(fx.crewMonths.from, i), id = fx.crewMonthly[at36(fx.crewMonths.cm, i)];
+      if (ym >= '2027-03') continue; // 1.15.0: três regras novas entram na volta em andamento, e a corrente muda daqui em diante (a leva da 1.15.0 tem foto própria)
+      cmp++;
       if (mo(ym) !== id) bad.push('mês ' + ym + ': ' + mo(ym) + ' em vez de ' + id);
       if (want[i] !== id) bad.push('segunda implementação ' + ym);
     }
+    expect(cmp).toBe(2); // janeiro e fevereiro de 2027
     expect(bad).toEqual([]);
+    // as quatro cartas da foto são as quatro primeiras da lista de hoje, e as novas (as três últimas) só entram em março
+    expect(C.CREW_MONTHLY.slice(4).map((c) => c.since)).toEqual(['2027-03', '2027-03', '2027-03']);
+  });
+});
+
+describe('a foto das escolhas da 1.15.0: o desafio da turma de cada mês de março de 2027 a dezembro de 2029 (as três regras novas entram na volta em andamento)', () => {
+  // tests/fixtures/picks-1.15.0.json foi gerado com o core.js da 1.15.0 e conferido mês a mês com a segunda implementação da regra (aqui em cima) e com o core.js da 1.14.2 para janeiro e fevereiro de 2027, que não mudam:
+  // a lista de então (id de cada carta, na ordem) e o desafio da turma de cada mês (crewMonths.cm); cada letra é o índice (base 36) da carta na lista de então. Os desafios pessoais da semana e do mês da mesma foto
+  // são conferidos em tests/personal-deck.test.js.
+  const fx15 = JSON.parse(readFileSync(new URL('./fixtures/picks-1.15.0.json', import.meta.url), 'utf8'));
+  it('a lista da foto é o começo da lista de hoje (carta nova só entra no fim), a foto vai de março de 2027 a dezembro de 2029 (34 meses) e a memória de dezembro de 2026 é a do baralho de antes', () => {
+    expect(C.CREW_MONTHLY.slice(0, fx15.crewMonthly.length).map((c) => c.id)).toEqual(fx15.crewMonthly);
+    expect(fx15.crewMonthly).toEqual(['mtotal', 'mmost', 'mnear', 'mhalf', 'mrumo', 'mstars', 'mremo']);
+    expect([fx15.crewMonths.from, fx15.crewMonths.to, fx15.crewMonths.cm.length]).toEqual(['2027-03', '2029-12', 34]);
+    expect(fx15.crewMonthly[at36(fx15.before.crewMonths, 0)]).toBe(OLD_MONTH('2026-12')); // dezembro de 2026: "Turma firme"
+    expect(C.CREW_MONTHLY.filter((c) => c.since).map((c) => c.since)).toEqual(['2027-03', '2027-03', '2027-03']);
+  });
+  it('o desafio da turma de cada um dos 34 meses sai como na foto (e a segunda implementação diz o mesmo); janeiro e fevereiro de 2027, que vêm antes, seguem a foto da 1.14.2', () => {
+    const want = refMonths(36), bad = [];
+    for (let i = 0; i < 34; i++) {
+      const ym = ymAt(fx15.crewMonths.from, i), id = fx15.crewMonthly[at36(fx15.crewMonths.cm, i)];
+      if (mo(ym) !== id) bad.push('mês ' + ym + ': ' + mo(ym) + ' em vez de ' + id);
+      if (want[i + 2] !== id) bad.push('segunda implementação ' + ym);
+    }
+    expect(bad).toEqual([]);
+    expect(MCHAIN.slice(0, 2)).toEqual(['mnear', 'mhalf']); // janeiro e fevereiro de 2027, como na 1.14.2
+    expect(fx15.crewMonthly[at36(fx15.crewMonths.cm, 0)]).toBe('mstars'); // e março de 2027 é a primeira carta nova
   });
 });
