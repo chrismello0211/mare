@@ -321,7 +321,8 @@ test('seus meses: o mês de agora contra o anterior em barras e em duas frases, 
   await expect(mo.locator('.mo-v')).toHaveText(['3.000 ml', '1.000 ml', pl.curDays + ' de ' + pl.curDays, '0 de ' + pl.prevDays]);
   await expect(mo.locator('.mo-v').nth(3)).toBeVisible();
   expect(await mo.locator('.mo-t i').evaluateAll((els) => els.map((e) => +e.getAttribute('data-w')))).toEqual([100, 33, 100, 0]);
-  await page.waitForTimeout(900); // as barras crescem até o valor
+  for (const el of [mo.locator('.mo-t').first(), mo.locator('.mo-t').last()]) await el.scrollIntoViewIfNeeded(); // 1.16.0: as barras só crescem quando aparecem na tela
+  await page.waitForTimeout(1000); // as barras crescem até o valor
   expect(await mo.locator('.mo-t i').evaluateAll((els) => els.map((e) => Math.round((e.getBoundingClientRect().width / e.parentElement.getBoundingClientRect().width) * 100)))).toEqual([100, 33, 100, 0]);
   await expect(mo).toContainText('Sua média por dia em ' + pl.cur + ' está 200% acima da de ' + pl.prev + '.');
   await expect(mo).toContainText('Você bateu a meta em 100% dos dias de ' + pl.cur + ', contra 0% em ' + pl.prev + '. Que evolução!');

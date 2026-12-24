@@ -133,6 +133,10 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
   border-radius: 99px; background: var(--surface); box-shadow: var(--shadow); font-size: 15px; font-weight: 800;
 }
 .chip span + span { margin-left: 6px; }
+/* a sequência ganhou um dia (1.16.0): o fogo e o número novo pulsam, junto com a maré */
+.chip.up span { display: inline-block; }
+.chip.up span:first-child { animation: flame .9s ease-in-out 1.2s 2; }
+.chip.up span + span { animation: numPop .6s ease-out 1.2s; }
 .btn-x {
   display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px;
   border-radius: 50%; background: var(--surface2); color: var(--muted);
@@ -150,6 +154,14 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
   background: radial-gradient(closest-side, rgba(26,111,224,.25), rgba(26,111,224,0));
 }
 .drop-wrap.nudge { animation: wiggle .9s ease-in-out; }
+#drop { cursor: pointer; transition: transform .25s cubic-bezier(.3,1.8,.5,1); } /* tocar na gota faz a água balançar (sem o cursor, o iOS não entrega o toque) */
+#drop:active { transform: scale(.96); }
+/* água com gás: as bolhas (.fz) só aparecem por um instante depois do gole */
+.fz circle { fill: rgba(255,255,255,.75); opacity: 0; }
+.fizz .fz circle { animation: fz 1.2s ease-in infinite; }
+.fizz .fz circle:nth-child(3n+2) { animation-duration: 1s; animation-delay: .22s; }
+.fizz .fz circle:nth-child(3n) { animation-duration: 1.4s; animation-delay: .45s; }
+.fizz .fz circle:nth-child(4n) { animation-delay: .7s; }
 .d-bg { fill: var(--dropbg); }
 .d-line { fill: none; stroke: var(--dropline); stroke-width: 2; }
 .w-back { fill: var(--waterb); }
@@ -175,8 +187,8 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
 .alt .st2 { stop-color: var(--oth2); }
 .alt .w-back { fill: var(--othb); }
 .alt .t-pct { display: none; }
-.alt .t-num { font-size: 50px; fill: var(--othink); transform: translateY(-14px); }
-.alt .t-sub { font-size: 32px; transform: translateY(-14px); }
+.alt .t-num { font-size: 50px; fill: var(--othink); transform: translateY(-17px); }
+.alt .t-sub { font-size: 30px; transform: translateY(-5px); }
 .alt .t-num.w { fill: var(--numw); }
 .alt .t-sub.w { fill: var(--numw); }
 .pace {
@@ -214,6 +226,9 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
 .g-o { fill: none; stroke: var(--primary); stroke-width: 1.6; stroke-linejoin: round; }
 .g-w { fill: var(--water1); }
 .cup span { font-size: 14px; font-weight: 800; white-space: nowrap; }
+/* o copo tocado esvazia e enche de novo, enquanto a gota voa até a gota grande */
+.cup.go svg { animation: cupTip .5s ease-out; }
+.cup.go .g-w { transform-origin: 14px 30.6px; animation: cupPour 1s cubic-bezier(.4,0,.3,1); }
 .cups.alt .g-w { fill: var(--oth1); }
 .cups.alt .g-o { stroke: var(--oth2); }
 
@@ -304,17 +319,19 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
   background: var(--tab); border-top: 1px solid var(--line);
   -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
 }
+.tabs { position: relative; display: flex; width: 100%; max-width: 700px; }
 .tab {
-  flex: 1; max-width: 140px; display: flex; flex-direction: column; align-items: center;
-  padding: 2px 0; color: var(--faint); font-size: 11px; font-weight: 700;
+  position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center;
+  padding: 2px 0; color: var(--faint); font-size: 11px; font-weight: 700; transition: color .25s;
 }
-.ti {
-  display: flex; align-items: center; justify-content: center; width: 58px; height: 30px; margin-bottom: 2px;
-  border-radius: 99px; transition: background .25s;
-}
+.ti { display: flex; align-items: center; justify-content: center; width: 58px; height: 30px; margin-bottom: 2px; }
+/* a pílula da aba aberta: uma só, da largura de uma aba, que desliza de uma para a outra e estica no caminho */
+.tp { position: absolute; top: 2px; left: 0; width: 20%; pointer-events: none; transition: transform .4s cubic-bezier(.3,1.15,.4,1); }
+.tp i { display: block; width: 58px; height: 30px; margin: 0 auto; border-radius: 99px; background: var(--tint); }
+.tp.mv i { animation: glide .4s ease-in-out; }
+.ti .ti-w { fill: var(--water1); stroke: none; opacity: .7; transition: transform .9s cubic-bezier(.2,.8,.2,1); } /* a água da gotinha da aba Hoje: azul em qualquer aba, porque ali ela é um medidor */
 .ti svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tab[aria-current="page"] { color: var(--primary); }
-.tab[aria-current="page"] .ti { background: var(--tint); }
 
 /* ---------- painel inferior (sheet) ---------- */
 .sheet { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; }
@@ -396,6 +413,13 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
   background: var(--water1); background: linear-gradient(180deg, var(--water1), var(--water2));
 }
 .wk-col.met .wk-bar i { opacity: 1; }
+/* as colunas sobem uma depois da outra, como uma onda (a 1ª coluna é o 2º filho: antes dela vem a grade) */
+.wk-col:nth-child(3) .wk-bar { transition-delay: .05s; }
+.wk-col:nth-child(4) .wk-bar { transition-delay: .10s; }
+.wk-col:nth-child(5) .wk-bar { transition-delay: .15s; }
+.wk-col:nth-child(6) .wk-bar { transition-delay: .20s; }
+.wk-col:nth-child(7) .wk-bar { transition-delay: .25s; }
+.wk-col:nth-child(8) .wk-bar { transition-delay: .30s; }
 .wk-col.today .wk-val { color: var(--primary); }
 .wk-labels { display: flex; margin-top: 8px; }
 .wk-labels span { flex: 1; margin: 0 4px; font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; }
@@ -410,6 +434,8 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
 .cal-nav { width: 38px; height: 38px; border-radius: 12px; background: var(--surface2); color: var(--primary); font-size: 20px; font-weight: 800; text-align: center; }
 .cal-nav[disabled] { opacity: .3; }
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); grid-gap: 6px; gap: 6px; }
+.cal.r { animation: calR .28s ease-out; } /* trocar de mês: os dias entram pelo lado para onde se foi */
+.cal.l { animation: calL .28s ease-out; }
 .cal-w { padding-bottom: 2px; font-size: 11px; font-weight: 800; color: var(--faint); text-align: center; }
 .cal-d {
   position: relative; display: flex; align-items: center; justify-content: center; height: 40px;
@@ -437,7 +463,13 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
   background: var(--water2); background: linear-gradient(160deg, var(--water1), var(--water2));
   color: #fff; text-align: center; box-shadow: 0 14px 30px rgba(26,111,224,.3);
 }
-.level::before { content: ""; position: absolute; top: -60px; right: -40px; width: 180px; height: 180px; border-radius: 50%; background: rgba(255,255,255,.12); }
+/* a água do cartão (1.16.0) é a mesma da turma (.tw, mais abaixo): o nível é o caminho até a próxima insígnia, e umas bolhas sobem devagar */
+.lv-w { position: absolute; top: 0; right: 0; bottom: 0; left: 0; transform: translateY(86%); transition: transform 1.6s cubic-bezier(.2,.7,.2,1); }
+.lv-w .bu { position: absolute; top: 100%; width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.3); opacity: 0; animation: bubUp 7s ease-in infinite; }
+.lv-w .bu.a { left: 11%; }
+.lv-w .bu.b { left: 23%; width: 6px; height: 6px; animation-duration: 5.5s; animation-delay: 2.2s; }
+.lv-w .bu.c { left: 79%; width: 7px; height: 7px; animation-duration: 6.2s; animation-delay: 1s; }
+.lv-w .bu.d { left: 90%; animation-duration: 8s; animation-delay: 3.6s; }
 .lv-b { position: relative; display: inline-block; line-height: 0; }
 .lv-k { position: relative; margin-top: 12px; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
 .lv-n { position: relative; margin: 2px 0 14px; font-size: 26px; font-weight: 800; }
@@ -458,6 +490,10 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
 }
 .bdg svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
 .bdg.float { animation: bob 3.2s ease-in-out infinite; }
+/* o mascote grande pisca de vez em quando e solta bolhinhas (1.16.0); os pequenos ficam parados */
+.ey { transform-box: fill-box; transform-origin: 50% 50%; }
+.bdg.float .ey, .unlock .bdg .ey { animation: blink 9s linear 1.3s infinite; } /* uma piscada, uma pausa e uma piscada dupla */
+.bdg.float .bb { animation: bbUp 4.2s ease-in-out infinite; }
 /* bloqueada: o fundo perde o brilho e o bichinho vira uma silhueta */
 .bdg.lock { background: var(--bd2); background: radial-gradient(circle at 34% 26%, var(--bd1), var(--bd2)); opacity: .92; }
 .bdg.lock .cr [fill]:not([fill="none"]) { fill: var(--sil); }
@@ -469,10 +505,11 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
 /* "Seu recife": todas as insígnias, 5 por linha (4 em tela estreita); com 15 são 3 linhas cheias */
 .reef { display: grid; grid-template-columns: repeat(5, 1fr); grid-gap: 14px 6px; gap: 14px 6px; margin-bottom: 14px; padding: 18px 10px 14px; border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
 .rf { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 0; text-align: center; }
+.rf small { margin-top: auto; padding-top: 2px; } /* nomes de uma e de duas linhas: as datas ficam na mesma altura */
 .rf .bdg { font-size: 46px; transition: transform .15s; }
 .rf:active .bdg { transform: scale(.92); }
 .rf b { display: block; margin-top: 8px; font-size: 10.5px; font-weight: 700; line-height: 1.15; }
-.rf small { display: block; margin-top: 2px; font-size: 10px; font-weight: 700; color: var(--muted); }
+.rf small { display: block; font-size: 10px; font-weight: 700; color: var(--muted); }
 .rf.off b { color: var(--muted); }
 .rf.cur .bdg { box-shadow: 0 0 0 .05em var(--primary), 0 0 0 .1em var(--tint), 0 .06em .13em rgba(11,37,69,.18); }
 .rf-n { display: inline-block; margin-top: 2px; padding: 1px 6px; border-radius: 99px; background: var(--tint); color: var(--primary); font-size: 9px; font-weight: 800; }
@@ -552,6 +589,10 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
   background: var(--water1); background: linear-gradient(180deg, var(--water1), var(--water2));
   transition: height .7s cubic-bezier(.2,.8,.2,1);
 }
+.rh-b:nth-child(n+6) i { transition-delay: .06s; }
+.rh-b:nth-child(n+10) i { transition-delay: .12s; }
+.rh-b:nth-child(n+14) i { transition-delay: .18s; }
+.rh-b:nth-child(n+18) i { transition-delay: .24s; }
 .rh-xs { display: flex; margin-top: 6px; }
 .rh-x { position: relative; flex: 1; height: 14px; }
 .rh-x b { position: absolute; top: 0; left: 50%; font-size: 10px; font-weight: 700; color: var(--muted); white-space: nowrap; -webkit-transform: translateX(-50%); transform: translateX(-50%); }
@@ -589,6 +630,20 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
 .hm-ms span { position: absolute; top: 0; font-size: 10px; font-weight: 700; line-height: 14px; color: var(--muted); white-space: nowrap; }
 .hm-g { display: flex; }
 .hm-col { flex: 1; min-width: 0; margin: 0 1.5px; }
+.to-see .hm-col { opacity: 0; } /* o calendário entra em onda, uma semana depois da outra, quando a pessoa chega nele (ui.animBars) */
+.seen .hm-col { animation: hmIn .35s ease-out both; }
+.seen .hm-col:nth-child(2) { animation-delay: .035s; }
+.seen .hm-col:nth-child(3) { animation-delay: .070s; }
+.seen .hm-col:nth-child(4) { animation-delay: .105s; }
+.seen .hm-col:nth-child(5) { animation-delay: .140s; }
+.seen .hm-col:nth-child(6) { animation-delay: .175s; }
+.seen .hm-col:nth-child(7) { animation-delay: .210s; }
+.seen .hm-col:nth-child(8) { animation-delay: .245s; }
+.seen .hm-col:nth-child(9) { animation-delay: .280s; }
+.seen .hm-col:nth-child(10) { animation-delay: .315s; }
+.seen .hm-col:nth-child(11) { animation-delay: .350s; }
+.seen .hm-col:nth-child(12) { animation-delay: .385s; }
+.seen .hm-col:nth-child(13) { animation-delay: .420s; }
 .hm-col:first-child { margin-left: 0; }
 .hm-col:last-child { margin-right: 0; }
 .hm-c { display: block; width: 100%; height: 0; margin-bottom: 3px; padding-bottom: 100%; border-radius: 3px; background: var(--surface2); }
@@ -635,13 +690,17 @@ input[type="time"].in::-webkit-date-and-time-value { text-align: center; }
 }
 .switch[aria-checked="true"] { background: var(--ok); }
 .switch[aria-checked="true"] span { transform: translateX(20px); }
-.seg { display: flex; padding: 3px; border-radius: 13px; background: var(--surface2); }
+.seg { position: relative; display: flex; padding: 3px; border-radius: 13px; background: var(--surface2); }
 .seg button {
-  flex: 1; min-height: 38px; padding: 6px 8px; border-radius: 10px; color: var(--muted);
-  font-size: 14px; font-weight: 700; line-height: 1.2; text-align: center; transition: background .2s, color .2s;
+  position: relative; flex: 1; min-height: 38px; padding: 6px 8px; border-radius: 10px; color: var(--muted);
+  font-size: 14px; font-weight: 700; line-height: 1.2; text-align: center;
 }
 .seg button + button { margin-left: 2px; }
 .seg button[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(11,37,69,.14); }
+/* a marca que desliza (ui.segSlide): um "fantasma" faz o caminho e o botão novo só mostra o próprio fundo quando ele chega */
+.seg-g { position: absolute; border-radius: 10px; background: var(--surface); box-shadow: 0 1px 4px rgba(11,37,69,.14); transition: transform .32s cubic-bezier(.3,1.1,.4,1); }
+.quick-top .seg-g { border-radius: 12px; }
+.seg button.sl { background: none; box-shadow: none; }
 .cups-edit { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; grid-gap: 8px; gap: 8px; padding: 14px 0; }
 .cups-edit label { display: block; text-align: center; }
 .cups-edit .in { width: 100%; padding: 0 4px; text-align: center; font-weight: 700; }
@@ -722,11 +781,17 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
 
 /* ---------- efeitos ---------- */
 .fx { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; overflow: hidden; pointer-events: none; }
-.fx-drop { position: absolute; width: 14px; height: 14px; margin-left: -7px; transition: transform .42s cubic-bezier(.55,0,1,.45); }
-.fx-drop::before {
-  content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 0 50% 50% 50%;
-  background: var(--water1); background: linear-gradient(135deg, var(--water1), var(--water2)); transform: rotate(45deg);
-}
+/* a gota que voa (ui.pour): o tamanho, o lugar, a ponta e o giro vêm quadro a quadro do JS */
+.fx-drop { position: absolute; top: 0; left: 0; border-radius: 0 50% 50% 50%; background: var(--water1); background: linear-gradient(135deg, var(--water1), var(--water2)); }
+.fx-drop.alt { background: var(--oth1); background: linear-gradient(135deg, var(--oth1), var(--oth2)); }
+.fx-hit { position: absolute; width: 0; height: 0; }
+.fx-sp { position: absolute; top: -3px; left: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--water1); opacity: 0; animation: sp1 .56s linear; }
+.fx-sp.s2 { animation-name: sp2; }
+.fx-sp.s3 { width: 5px; height: 5px; animation-name: sp3; animation-duration: .5s; }
+.fx-sp.s4 { width: 7px; height: 7px; animation-name: sp4; animation-duration: .64s; }
+.fx-sp.s5 { width: 5px; height: 5px; animation-name: sp5; animation-duration: .6s; }
+.fx-hit.alt .fx-sp { background: var(--oth1); }
+.fx-hit.alt .fx-ring { border-color: var(--oth1); }
 .fx-ring { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid var(--water1); border-radius: 50%; animation: ring .6s ease-out forwards; }
 .cf-box { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 .cf { position: absolute; top: -16px; width: 8px; height: 12px; border-radius: 2px; animation: cf0 2.4s cubic-bezier(.25,.6,.4,1) forwards; }
@@ -734,6 +799,18 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
 .cf2 { width: 9px; height: 9px; border-radius: 50%; animation-name: cf2; }
 .medal-pop { position: absolute; top: 28%; left: 0; right: 0; text-align: center; animation: mpIn .5s cubic-bezier(.2,1.4,.4,1) both; }
 .medal-pop.out { animation: mpOut .35s ease-in forwards; }
+/* a maré sobe (ui.tideUp): duas ondas que deslizam numa caixa que sobe e desce. O cartão entra logo depois e boia na água */
+.tu { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 46; overflow: hidden; pointer-events: none; }
+.tu.low { z-index: 30; }
+.tu-in { position: absolute; top: 0; right: 0; left: 0; height: 100%; transform: translateY(104%); animation: tideUp 3.6s both; }
+.tu-w { position: absolute; top: 0; left: 0; width: 200%; height: 100%; animation: drift 3.4s linear infinite; }
+.tu-w.b { top: -10px; opacity: .5; animation-duration: 5.6s; animation-direction: reverse; }
+.tu-w.b path { fill: var(--water1); }
+.tu-w.f { opacity: .88; }
+.tu-o { position: absolute; bottom: 40%; border-radius: 50%; background: rgba(255,255,255,.38); opacity: 0; animation: tuBub 1.8s ease-in both; }
+.medal-pop.sea { animation-delay: .5s; }
+.medal-pop.sea.out { animation-delay: 0s; }
+.medal-pop.sea .mp-in { animation: float 2.2s ease-in-out .9s infinite; }
 .mp-in { display: inline-block; min-width: 230px; max-width: 86%; padding: 22px 24px 20px; border-radius: 26px; background: var(--surface); box-shadow: var(--shadow2); }
 .mp-e { display: block; margin-bottom: 10px; font-size: 58px; line-height: 1; animation: bob 1.6s ease-in-out infinite; }
 .mp-k { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--primary); }
@@ -753,6 +830,34 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
 @keyframes badgeIn { 0% { opacity: 0; transform: scale(.3) rotate(-14deg); } 100% { opacity: 1; transform: none; } }
 @keyframes glow { 0%, 100% { opacity: .55; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.06); } }
 @keyframes twinkle { 0%, 100% { opacity: 0; transform: scale(.4) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(25deg); } }
+@keyframes cupTip { 0%, 100% { transform: none; } 30% { transform: translateY(-3px) rotate(-10deg); } 65% { transform: rotate(4deg); } }
+@keyframes cupPour { 0%, 100% { transform: scaleY(1); } 28%, 42% { transform: scaleY(.03); } }
+@keyframes fz { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: .9; } 85% { opacity: .9; } 100% { opacity: 0; transform: translateY(-62px); } }
+@keyframes blink { 0%, 1.8%, 52%, 53.8%, 54.6%, 56.4%, 100% { transform: none; } .9%, 52.9%, 55.5% { transform: scaleY(.08); } }
+@keyframes bbUp { 0%, 100% { transform: translateY(2px); } 50% { transform: translateY(-5px); } }
+@keyframes bubUp { 0% { opacity: 0; transform: translateY(0); } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-300px) scale(1.25); } }
+@keyframes flame { 0%, 100% { transform: none; } 40% { transform: scale(1.35) rotate(-6deg); } }
+@keyframes numPop { 0%, 100% { transform: none; } 40% { transform: scale(1.5); } }
+@keyframes calR { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes calL { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+@keyframes hmIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes glide { 0%, 100% { transform: none; } 45% { transform: scale(1.28, .84); } }
+@keyframes sp1 { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(-13px, -20px); } 100% { opacity: 0; transform: translate(-24px, 6px) scale(.6); } }
+@keyframes sp2 { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(14px, -24px); } 100% { opacity: 0; transform: translate(25px, 6px) scale(.6); } }
+@keyframes sp3 { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(3px, -14px); } 100% { opacity: 0; transform: translate(7px, 4px) scale(.6); } }
+@keyframes sp4 { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(-6px, -34px); } 100% { opacity: 0; transform: translate(-13px, 6px) scale(.6); } }
+@keyframes sp5 { 0% { opacity: 1; transform: none; } 45% { opacity: 1; transform: translate(23px, -15px); } 100% { opacity: 0; transform: translate(38px, 8px) scale(.6); } }
+@keyframes drift { to { transform: translateX(-50%); } }
+@keyframes tideUp {
+  0% { transform: translateY(104%); animation-timing-function: cubic-bezier(.2,.7,.3,1); }
+  24% { transform: translateY(39%); animation-timing-function: ease-in-out; }
+  38% { transform: translateY(46%); animation-timing-function: ease-in-out; }
+  56% { transform: translateY(43%); animation-timing-function: ease-in-out; }
+  72% { transform: translateY(45%); animation-timing-function: cubic-bezier(.6,0,.8,.4); }
+  100% { transform: translateY(104%); }
+}
+@keyframes tuBub { 0% { opacity: 0; transform: translateY(0) scale(.6); } 20% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; transform: translateY(-52vh) scale(1.1); } }
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(-.6deg); } 50% { transform: translateY(-7px) rotate(.8deg); } }
 @keyframes dropIn { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
 
 /* ---------- amigos ---------- */
@@ -785,11 +890,15 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
   position: relative; overflow: hidden; margin-bottom: 14px; padding: 18px 18px 16px; border-radius: 22px; color: #fff;
   background: var(--water2); background: linear-gradient(160deg, var(--water1), var(--water2)); box-shadow: 0 12px 26px rgba(26,111,224,.28);
 }
-.tide::before { content: ""; position: absolute; top: -50px; right: -30px; width: 150px; height: 150px; border-radius: 50%; background: rgba(255,255,255,.13); }
-.tide::after { content: "\1F30A"; position: absolute; right: 16px; top: 12px; font-size: 26px; line-height: 1; }
 .tide > * { position: relative; }
+/* a água do cartão (1.16.0): duas ondas que deslizam devagar; o nível (translateY de .tide-w) é a parte da turma que já bateu a meta */
+.tide > .tide-w { position: absolute; top: 0; right: 0; bottom: 0; left: 0; transition: transform 1.5s cubic-bezier(.2,.7,.2,1); }
+.tw { position: absolute; top: 0; left: 0; width: 200%; height: 100%; animation: drift 9s linear infinite; }
+.tw.b { top: -6px; animation-duration: 15s; animation-direction: reverse; }
+.tw path { fill: rgba(6,48,140,.2); } /* mais escura que o cartão: o texto branco ganha contraste conforme a maré sobe */
+.tide .tw { height: 220%; } /* a onda é uma fração da altura do desenho: mais alto, a crista aparece */
 .tide-k { display: block; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
-.tide-t { margin-top: 4px; padding-right: 38px; font-size: 21px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+.tide-t { margin-top: 4px; text-wrap: balance; font-size: 21px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
 .tide-s { margin-top: 4px; font-size: 14px; opacity: .92; }
 .tide .bar { margin-top: 14px; background: rgba(255,255,255,.28); }
 .tide .bar i { background: #fff; }
@@ -951,6 +1060,15 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
 .crew-t b { display: block; font-size: 15px; line-height: 1.25; }
 .crew-t small { display: block; margin-top: 1px; font-size: 13px; line-height: 1.3; color: var(--muted); }
 .crew-go { flex: none; margin-left: 6px; font-size: 24px; line-height: 1; color: var(--faint); }
+/* entradas (1.16.0): o anel enche e o pódio sobe (3º, 2º, 1º) quando aparecem na tela (ui.animBars), e o pódio de novo quando se troca a visão do ranking */
+.to-see .rg-p { stroke-dasharray: 0 400; }
+.seen .rg-p { animation: ringIn .9s cubic-bezier(.3,.7,.2,1) both; }
+.pod.to-see .pd { opacity: 0; }
+.pod.seen .pd { animation: podIn .5s cubic-bezier(.2,1.2,.4,1) both; }
+.pod.seen .r2 { animation-delay: .09s; }
+.pod.seen .r1 { animation-delay: .18s; }
+@keyframes ringIn { from { stroke-dasharray: 0 400; } }
+@keyframes podIn { from { opacity: 0; transform: translateY(34px); } to { opacity: 1; transform: none; } }
 /* o aceno que sobe */
 .fx-emoji { position: absolute; margin: -14px 0 0 -14px; font-size: 28px; line-height: 1; animation: emojiUp .95s cubic-bezier(.2,.8,.3,1) forwards; }
 @keyframes emojiUp {
@@ -979,7 +1097,7 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
   .stat b { font-size: 18px; }
   .card-h .pt-h { font-size: 14px; }
   .card-h small { font-size: 12px; }
-  .tab .ti { width: 46px; }
+  .tab .ti, .tp i { width: 46px; }
   .tab { font-size: 10px; }
   .tabbar { padding-left: 2px; padding-right: 2px; }
   .code { font-size: 24px; }

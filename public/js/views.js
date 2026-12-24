@@ -14,7 +14,7 @@ import { WATERS, OTHERS, ACTIVITY, INSIGNIAS, ACHIEVEMENTS, MEDAL_GROUPS, MEDALS
   addDays, minOf, fmtHM, fmtNum } from './core.js';
 import { S, SOC, ACCT, esc, clamp, plural, byT, p2, cap, MONTHS, today, longDate, shortDate, relDay, goalNow, totalNow, otherNow, othersOn, allMl,
   firstName, U, vol, unitL, fromMl, big, compact, presets } from './store.js';
-import { svgI, sheetHead, dropSVG } from './ui.js';
+import { svgI, sheetHead, dropSVG, waveStrip } from './ui.js';
 import { badge } from './art.js';
 import { isIOS, isAndroid, iosVersion, isStandalone, isNative, canInstall, notifStatus } from './platform.js';
 import { att, btn, sbtn, sec, row, stack, sw, seg, empty, stat, tip, steps, shareIco, endsIn } from './kit.js';
@@ -40,10 +40,12 @@ function glass(ml) {
 }
 
 /* ---------- Hoje ---------- */
+let lastSt = -1; // a sequência que está na tela: quando ela cresce, o botão comemora (1.16.0)
 function topHTML() {
-  const k = today(), st = streak(S.days, k);
+  const k = today(), st = streak(S.days, k), up = lastSt >= 0 && st > lastSt;
+  lastSt = st;
   return '<header class="top"><div class="top-txt"><p class="eyebrow">' + cap(longDate(k)) + '</p><h1 class="h1">' + greet() + '</h1></div>' +
-    '<button class="chip" type="button" data-action="tab" data-tab="journey" aria-label="' + plural(st, 'dia seguido', 'dias seguidos') + ' na meta">' +
+    '<button class="chip' + (up ? ' up' : '') + '" type="button" data-action="tab" data-tab="journey" aria-label="' + plural(st, 'dia seguido', 'dias seguidos') + ' na meta">' +
     '<span aria-hidden="true">' + (st ? '🔥' : '💧') + '</span><span>' + st + '</span></button></header>';
 }
 export function paceInfo(total, goal, now) {
@@ -177,7 +179,7 @@ function drop2HTML() {
     '</span><span class="d2-cap" aria-hidden="true">Outros líquidos</span></button>';
 }
 export function todayView() {
-  return part('tTop') + '<section class="hero" aria-label="Progresso de hoje"><div class="drops"><div class="drop-wrap" id="drop">' +
+  return part('tTop') + '<section class="hero" aria-label="Progresso de hoje"><div class="drops"><div class="drop-wrap" id="drop" data-action="drop">' +
     dropSVG('hd', { pct: '', num: '', sub: '', label: 'Progresso de hoje' }) + '</div>' + (othersOn() ? drop2HTML() : '') +
     '</div><div class="hero-meta" id="tMeta">' + metaHTML() + '</div></section>' +
     part('tQuick') + part('tCrew') + part('tTips') + part('tMission') + part('tExtras') + part('tChallenges') + part('tLog');
@@ -385,7 +387,7 @@ function heatHTML(hm) {
   const cols = hm.cols.map((col) => '<div class="hm-col">' + col.map(cell).join('') + '</div>').join('');
   return '<section class="card"><div class="card-h"><h3 class="pt-h">Seu calendário</h3><small>últimos 3 meses</small></div>' +
     '<div class="hm" role="img" aria-label="Calendário dos últimos 3 meses, uma coluna por semana e um quadradinho por dia. ' + hm.text + '"><div class="hm-ms" aria-hidden="true">' + ms +
-    '</div><div class="hm-g" aria-hidden="true">' + cols + '</div></div><div class="legend" aria-hidden="true"><span>Menos</span><i class="cal-d"></i><i class="cal-d l1"></i>' +
+    '</div><div class="hm-g" data-in aria-hidden="true">' + cols + '</div></div><div class="legend" aria-hidden="true"><span>Menos</span><i class="cal-d"></i><i class="cal-d l1"></i>' +
     '<i class="cal-d l2"></i><i class="cal-d l3"></i><span>Meta</span></div>' + (hm.text ? insRows([{ e: '🎯', t: hm.text }]) : '') + '</section>';
 }
 // Desafios (1.10.0), na Jornada: o da semana com um pontinho por dia (de segunda a domingo), o do mês em barra, e o que já foi vencido
@@ -448,7 +450,8 @@ export function journeyView() {
   const mo = months(S, today()), hm = heatmap(S, today());
   const n = ACHIEVEMENTS.filter((a) => got[a.id]).length, mis = Object.keys(S.missions || {}).length, pct = Math.round(rf.p * 100);
   return '<header class="page-h"><h1 class="h1">Jornada</h1><p class="eyebrow">Cada gole te leva mais longe</p></header>' +
-    '<section class="level"><span class="lv-b">' + badge(rf.cur.id, { size: 132, label: rf.cur.n, cls: 'float' }) + '</span>' +
+    '<section class="level"><span class="lv-w" aria-hidden="true" data-y="' + Math.round(86 - 0.8 * (rf.next ? pct : 100)) + '">' + waveStrip('tw b') + waveStrip('tw f') + '<i class="bu a"></i><i class="bu b"></i><i class="bu c"></i><i class="bu d"></i></span>' +
+    '<span class="lv-b">' + badge(rf.cur.id, { size: 132, label: rf.cur.n, cls: 'float' }) + '</span>' +
     '<p class="lv-k">Insígnia ' + (rf.i + 1) + ' de ' + INSIGNIAS.length + '</p><p class="lv-n">' + rf.cur.n + '</p>' +
     (rf.next
       ? '<div class="lv-prog">' + bar(pct, 'Progresso até a próxima insígnia') + badge(rf.next.id, { size: 36, locked: true, label: 'Próxima: ' + rf.next.n + ', bloqueada' }) +
@@ -690,9 +693,13 @@ export function onboardingView(ob) {
 
 /* ---------- barra de abas ---------- */
 const TABS = [['today', 'Hoje'], ['history', 'Histórico'], ['journey', 'Jornada'], ['friends', 'Amigos'], ['settings', 'Ajustes']];
+// O ícone da aba Hoje é a gota com água dentro (1.16.0): .ti-w é a água, e o app.js a sobe com o dia (paintTabLevel)
+const TAB_DROP = svgI('today').replace('>', '><defs><clipPath id="tabD"><path d="M12 3.5C8.8 7.6 6 11 6 14.2a6 6 0 0 0 12 0C18 11 15.2 7.6 12 3.5z"/></clipPath></defs><g clip-path="url(#tabD)"><rect class="ti-w" x="4" y="3.5" width="16" height="18" style="transform:translateY(17px)"/></g>');
+// .tp é a pílula que marca a aba aberta: uma só para a barra toda, que desliza de uma aba para a outra (a largura dela é a de uma aba)
 export function tabbarHTML(cur) {
   const dots = tabDots(); // bolinha: pedidos de amizade ou acenos novos
-  return TABS.map((t) => '<button class="tab" type="button" data-action="tab" data-tab="' + t[0] + '"' + (t[0] === cur ? ' aria-current="page"' : '') +
-    '><span class="ti">' + svgI(t[0]) + (dots[t[0]] ? '<i class="td" aria-hidden="true"></i>' : '') + '</span>' + t[1] +
-    (dots[t[0]] ? '<span class="sr"> (novidades)</span>' : '') + '</button>').join('');
+  return '<div class="tabs"><span class="tp" aria-hidden="true" style="transform: translateX(' + 100 * Math.max(0, TABS.map((t) => t[0]).indexOf(cur)) + '%);"><i></i></span>' +
+    TABS.map((t) => '<button class="tab" type="button" data-action="tab" data-tab="' + t[0] + '"' + (t[0] === cur ? ' aria-current="page"' : '') +
+    '><span class="ti">' + (t[0] === 'today' ? TAB_DROP : svgI(t[0])) + (dots[t[0]] ? '<i class="td" aria-hidden="true"></i>' : '') + '</span>' + t[1] +
+    (dots[t[0]] ? '<span class="sr"> (novidades)</span>' : '') + '</button>').join('') + '</div>';
 }

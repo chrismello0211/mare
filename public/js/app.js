@@ -5,21 +5,22 @@ import { ACTIVITY, drink, isWater, mixOn, retired, uid, dayKey, keyToDate, minOf
   migrate } from './core.js';
 import { KEY, S, SOC, ACCT, setS, applyMix, hooks, load, save, clamp, num, plural, byT, shiftYm, today, goalNow, totalNow, otherNow, othersOn, ensureDay,
   syncTodayGoal, allMl, U, vol, toMl, fromMl, big, esc, wait } from './store.js';
-import { $, $$, tween, animBars, onBack, hPush, hBack, toast, hideToast, runToastAction, showBanner, sheetBody, sheetIsOpen, openSheet,
-  closeSheet, onSheetClose, confirmSheet, runConfirm, splash, confetti, pop, popBusy, levelY, dropTo, floatEmoji } from './ui.js';
+import { $, $$, tween, animBars, fillBar, onBack, hPush, hBack, toast, hideToast, runToastAction, showBanner, sheetBody, sheetIsOpen, openSheet,
+  closeSheet, onSheetClose, confirmSheet, runConfirm, pour, slosh, fizz, confetti, pop, popBusy, popAfter, dropTo, floatEmoji, segFrom, segSlide } from './ui.js';
+import { tabLevel } from './motion.js';
 import { isNative, reducedMotion, onMedia, haptic, registerSW, applyUpdate, reloadApp, autoReloadOk, notifStatus, requestNotifPermission,
   showNotification, scheduleNative, clearBadge, drainInbox, initInstall, canInstall, promptInstall, getCoords, fetchMaxTemp, saveFile, share,
   persistStorage, copyText } from './platform.js';
 import { TODAY_PARTS, todayView, historyView, journeyView, settingsView, onboardingView, OB_STEPS, tabbarHTML, othersSheet, otherNote,
   entrySheet, daySheet, installSheet, notifHelpSheet, dropOpts, dropOpts2, drop2Label, paceInfo, goalSumHTML, remNoteText, shareText,
   insigniaSheet, unlockSheet, newsSheet, fmtW } from './views.js';
-import { friendsView, friendSheet, profileSheet, codeSheet, aboutSheet, friendsSig, crewSig, crewMonthSig, inviteInfo, alertsOn, alertsNote, hitOn, weekOn, hitNote, weekNote } from './friends-view.js';
+import { friendsView, friendSheet, profileSheet, codeSheet, aboutSheet, friendsSig, crewSig, crewMonthSig, inviteInfo, alertsOn, alertsNote, hitOn, weekOn, hitNote, weekNote, tideAt } from './friends-view.js';
 import { CACHE_KEY, cleanState, cleanNick, codeFromURL, normCode, validCode, inviteLink, inviteText, fmtCode, profilePayload, liveOf, myLive, turma,
   waveFor, seenWaves, arrivals, joinedText, rankId, errText, crewDue, crewMonthDue } from './social.js';
 import { cleanEmail, emailShort, createProblem, signInProblem, resetProblem, authText, isBadLogin, ACCT_KEY, MARK_KEY, cleanAcct, restorePlan, applyPlan, applyPrefs, achAhead, pgAhead, mergePg } from './account.js';
 import { createSheet, signinSheet, resetSheet, resetDoneSheet, deleteSheet } from './account-view.js';
 
-export const APP_VERSION = '1.15.0'; // aumente a cada deploy, junto com VERSION no sw.js
+export const APP_VERSION = '1.16.0'; // aumente a cada deploy, junto com VERSION no sw.js
 
 // Os cartões de novidades: só o mais novo (tip_news20, da 1.11.0) aparece; os de antes (1.2, 1.5, 1.6, 1.7, 1.9 e 1.10) já não voltam, mas ficam marcados como vistos
 // sempre que a pessoa vê o de agora, abre o painel, começa do zero ou chega por uma conta.
@@ -66,13 +67,13 @@ function applyTheme() {
 
 /* ---------- telas ---------- */
 function bars(root, anim) {
-  if (anim) { animBars(root); return; }
-  $$('[data-w]', root).forEach((el) => { el.style[el.getAttribute('data-p') || 'width'] = el.getAttribute('data-w') + '%'; });
+  if (anim) animBars(root); else $$('[data-w]', root).forEach(fillBar);
 }
 function paintDrop() {
   const el = $('#drop');
   if (!el) return;
   if (dropSt) el._st = dropSt; // continua de onde parou: trocar de aba não "reenche" a gota
+  else slosh(el, 1, 3); // o app acabou de abrir: a água entra balançando
   const goal = goalNow(), total = totalNow();
   dropTo(el, total, goal, Object.assign(dropOpts(total, goal), { ms: dropSt ? 1100 : 1500 }));
   dropSt = el._st;
@@ -94,22 +95,36 @@ function render(still) {
   document.body.classList.remove('no-tabs');
   tabbar.hidden = false;
   if (tab === 'friends') markWavesSeen(); // abrir a aba é "ver" os acenos: a bolinha some
-  tabHTML = tabbarHTML(tab);
-  tabbar.innerHTML = tabHTML;
+  paintTabs();
   view.innerHTML = tab === 'history' ? historyView(ym) : tab === 'journey' ? journeyView() : tab === 'friends' ? friendsView({ invite: frInvCtx() })
     : tab === 'settings' ? settingsView(info()) : todayView();
   bars(view, !still);
+  const tw = $('.tide-w, .lv-w', view); // a água do cartão da turma (e do cartão da insígnia, na Jornada) sobe do nível de antes até o de agora
+  if (tw) { void tw.offsetWidth; tw.style.transform = 'translateY(' + tw.getAttribute('data-y') + '%)'; }
   if (tab === 'today') paintDrop();
   if (tab === 'friends') { frSig = friendsSig(); resolveInvite(); }
 }
-function refreshToday(fx) {
+// sip = o gole que acabou de entrar: { ml, d (a bebida), from (de onde a gota sai na tela; sem ele, cai do alto), cup (qual dos copos rápidos foi tocado) }; false = nada caiu (correção, exclusão, outro aparelho)
+function refreshToday(sip) {
   if (tab !== 'today' || !$('#drop')) return;
   Object.keys(TODAY_PARTS).forEach(refreshPart);
   ['#tMission', '#tExtras', '#tChallenges'].forEach((id) => { const el = $(id); if (el) animBars(el); }); // as barras crescem a partir do valor de antes
-  // fx: true = caiu água na gota principal; 'o' = caiu outro líquido na segunda gota
-  if (fx === 'o') { if ($('#drop2')) splash($('#drop2'), levelY(otherNow() / goalNow())); }
-  else if (fx) splash($('#drop'), levelY(totalNow() / goalNow()));
-  setTimeout(paintDrop, fx && !reducedMotion() ? 380 : 0); // a água sobe quando a gota toca a superfície
+  paintTabLevel();
+  if (!sip) { // correção, "Desfazer": o nível muda sem gota, e a superfície só se mexe um pouco
+    setTimeout(() => { const n = dropSt ? dropSt.n : 0; paintDrop(); if (n !== totalNow()) slosh($('#drop'), 0.5, 0); }, 0);
+    return;
+  }
+  const alt = drink(sip.d).g === 'o', el = $(alt ? '#drop2' : '#drop'), cup = sip.from ? $$('#tQuick .cup')[sip.cup] : null;
+  if (cup) cup.classList.add('go'); // o copo tocado esvazia e enche de novo (o botão é outro: a tela acabou de ser redesenhada)
+  setTimeout(() => { // a água sobe quando a gota toca a superfície
+    paintDrop();
+    if (sip.d === 'sparkling') fizz($('#drop'));
+  }, pour(el, { from: sip.from, ml: sip.ml, alt: alt }));
+}
+// Em quanto tempo o cartão de conquista pode entrar depois de um gole: a gota cai e a água sobe quase tudo. O cartão fica em cima da gota, então sem a gota à vista ele entra na hora
+function sipTime(sip) {
+  const el = sip && tab === 'today' && !reducedMotion() ? $('#drop') : null, r = el ? el.getBoundingClientRect() : null;
+  return r && r.bottom >= 80 && r.top <= window.innerHeight - 80 ? (sip.from ? 600 : 420) + 650 : 0;
 }
 function refreshUI() {
   if (!S.onboarded || ob) return;
@@ -131,6 +146,7 @@ function go(t, fromPop) {
   if (t !== 'history') ym = '';
   // Hoje é a base do histórico; as outras abas ficam a um "voltar" de distância (botão do Android)
   if (!fromPop) { if (was === 'today') hPush(); else if (t === 'today') hBack(); }
+  tideAt.p = 0;
   render();
   window.scrollTo(0, 0);
   view.classList.remove('enter');
@@ -152,7 +168,7 @@ function renderOb() {
   tabbar.hidden = true;
   view.innerHTML = onboardingView(ob);
   window.scrollTo(0, 0);
-  if (ob.step === 0) dropTo($('#obDrop'), 62, 100, { keepText: true, ms: 1800 });
+  if (ob.step === 0) { dropTo($('#obDrop'), 62, 100, { keepText: true, ms: 1800 }); slosh($('#obDrop'), 1.4, 5); }
   const g = $('#obGoal'), to = g ? +g.getAttribute('data-total') : 0;
   if (g && !reducedMotion()) tween(900, (k) => { g.textContent = big(Math.round((to * k) / 50) * 50); });
 }
@@ -197,11 +213,11 @@ function finishOb() {
 }
 
 /* ---------- registros ---------- */
-function quickAdd(ml, did) {
-  const k = today(), d = drink(did || S.last), before = snap(), e = { id: uid(), t: Date.now(), ml: Math.round(ml), d: d.id };
+function quickAdd(ml, did, cup) {
+  const k = today(), d = drink(did || S.last), before = snap(), e = { id: uid(), t: Date.now(), ml: Math.round(ml), d: d.id }, g = cup ? $('svg', cup) : null, r = g ? g.getBoundingClientRect() : null;
   ensureDay(k).entries.push(e);
   touch(k); save(); haptic('light');
-  afterChange([k], before, d.g === 'o' ? 'o' : true);
+  afterChange([k], before, { ml: e.ml, d: d.id, from: r ? { x: r.left + r.width / 2, y: r.top + r.height * 0.4 } : null, cup: r ? $$('.cup', cup.parentNode).indexOf(cup) : -1 });
   // Outros líquidos: "à parte" por padrão. Com "Somar na meta" ligado, avisa quanto entrou (o limite é metade da meta).
   const gain = totalNow() - before.total;
   const note = !mixOn() ? ' · à parte' : gain >= e.ml ? ' · soma na meta'
@@ -250,7 +266,7 @@ function saveEntry() {
   day.entries.sort(byT);
   touch(k); save();
   dr = null;
-  afterChange([k], before, !edit && k === today() && from !== 'day' ? (dd.g === 'o' ? 'o' : true) : false);
+  afterChange([k], before, !edit && k === today() && from !== 'day' ? { ml: ml, d: dd.id } : false);
   if (from === 'day') openDay(k); else closeSheet();
   toast(edit ? 'Registro atualizado ✓' : '+' + vol(ml) + ' às ' + tm.slice(0, 5) + ' ✓');
 }
@@ -264,26 +280,25 @@ function deleteEntry() {
 }
 
 /* ---------- depois de cada alteração ---------- */
-function afterChange(keys, before, fx) {
+function afterChange(keys, before, sip) {
   if (keys.indexOf(today()) >= 0) planReminder();
+  popAfter(sipTime(sip)); // primeiro a água sobe, depois vem a festa
   celebrate(before, keys);
   sync(keys);
   socTouch(); crewCheck(SOC.st);
-  if (tab === 'today') refreshToday(fx); else if (tab !== 'settings') render(true);
+  if (tab === 'today') refreshToday(sip); else { paintTabLevel(); if (tab !== 'settings') render(true); }
   refreshDaySheet(keys);
 }
 function celebrate(b, keys) {
   const k = today(), goal = goalNow(), total = totalNow();
   if (keys.indexOf(k) >= 0 && b.total < b.goal && total >= goal) {
-    confetti();
-    pop('🎯', 'Meta do dia', 'Você bateu a meta!', vol(total) + ' hoje · ' + plural(streak(S.days, k), 'dia seguido', 'dias seguidos'));
+    pop('🎯', 'Meta do dia', 'Você bateu a meta!', vol(total) + ' hoje · ' + plural(streak(S.days, k), 'dia seguido', 'dias seguidos'), 'tide');
   }
   celebrateMissions(k, goal);
   // desafios da semana e do mês: o que fechou agora é guardado (depois disso, apagar registros não o desfaz) e comemorado, com a festa de sempre
   challengesDue(S, k).forEach((x) => {
     S.challenges[x.key] = Date.now();
-    confetti();
-    pop(x.c.e, x.kind === 'w' ? 'Desafio da semana' : 'Desafio do mês', x.c.t, x.kind === 'w' ? 'Você venceu a semana!' : 'Você venceu o mês!');
+    pop(x.c.e, x.kind === 'w' ? 'Desafio da semana' : 'Desafio do mês', x.c.t, x.kind === 'w' ? 'Você venceu a semana!' : 'Você venceu o mês!', 'confetti');
   });
   newAchievements(S).forEach((a) => { S.achievements[a.id] = Date.now(); pop(a.e, 'Nova medalha', a.t, a.d); });
   if (grantInsignias(true).length) planUnlock(1600);
@@ -407,7 +422,7 @@ function fireReminder() {
     if (document.visibilityState === 'visible') {
       const d = $('#drop');
       haptic('medium');
-      if (d) { d.classList.remove('nudge'); void d.offsetWidth; d.classList.add('nudge'); }
+      if (d) { d.classList.remove('nudge'); void d.offsetWidth; d.classList.add('nudge'); slosh(d, 0.8, 6); }
       toast(m.title + ' ' + m.body, { label: '+' + vol(250), fn: () => quickAdd(250) });
     } else if (!(cloud && cloud.push) && !isNative() && notifStatus() === 'granted') showNotification(m.title, m.body);
   }
@@ -915,10 +930,7 @@ function crewCheck(st) {
   if (daily) S.ui.crewAt = k;
   if (award) S.achievements.crew = Date.now();
   save();
-  if (daily) {
-    if (!popBusy()) confetti();
-    pop('🌊', 'Turma completa!', 'Todo mundo bateu a meta hoje', 'A maré está cheia');
-  }
+  if (daily) pop('🌊', 'Turma completa!', 'Todo mundo bateu a meta hoje', 'A maré está cheia', 'tide');
   if (award) {
     pop(a.e, 'Nova medalha', a.t, a.d);
     socTouch(); // a turma passa a ver a medalha no perfil
@@ -934,8 +946,7 @@ function crewWeekCheck(st) {
   if (!due.length) return;
   due.forEach((x) => { S.crewWon[x.key] = Date.now(); });
   const x = due[0];
-  if (!popBusy()) confetti();
-  pop(x.c.e, 'Desafio da turma', x.c.t, due.length > 1 ? 'A turma venceu 2 semanas!' : x.past ? 'A turma venceu a semana passada!' : 'A turma venceu a semana!');
+  pop(x.c.e, 'Desafio da turma', x.c.t, due.length > 1 ? 'A turma venceu 2 semanas!' : x.past ? 'A turma venceu a semana passada!' : 'A turma venceu a semana!', 'confetti');
   newAchievements(S).forEach((a) => { S.achievements[a.id] = Date.now(); pop(a.e, 'Nova medalha', a.t, a.d); });
   save();
   socTouch(); // a turma passa a ver as medalhas novas no perfil
@@ -950,8 +961,7 @@ function crewMonthCheck(st) {
   if (!due.length) return;
   due.forEach((x) => { S.crewWon[x.key] = Date.now(); });
   const x = due[0];
-  if (!popBusy()) confetti();
-  pop(x.c.e, 'Desafio do mês da turma', x.c.t, due.length > 1 ? 'A turma venceu 2 meses!' : x.past ? 'A turma venceu o mês passado!' : 'A turma venceu o mês!');
+  pop(x.c.e, 'Desafio do mês da turma', x.c.t, due.length > 1 ? 'A turma venceu 2 meses!' : x.past ? 'A turma venceu o mês passado!' : 'A turma venceu o mês!', 'confetti');
   newAchievements(S).forEach((a) => { S.achievements[a.id] = Date.now(); pop(a.e, 'Nova medalha', a.t, a.d); });
   save();
   socTouch(); // a turma passa a ver as medalhas novas no perfil
@@ -962,10 +972,34 @@ function markWavesSeen() {
   const seen = seenWaves(SOC.st.friends, today());
   if (JSON.stringify(seen) !== JSON.stringify(S.ui.wv || {})) { S.ui.wv = seen; save(); }
 }
+// A barra é desenhada uma vez e depois só muda o que mudou (1.16.0): com os mesmos botões na tela, a pílula desliza, a gotinha enche e o foco do teclado não se perde
 function paintTabs() {
   if (!S.onboarded || ob) return;
-  const h = tabbarHTML(tab);
-  if (h !== tabHTML) { tabHTML = h; tabbar.innerHTML = h; }
+  const h = tabbarHTML(tab), old = $$('.tab', tabbar);
+  if (h !== tabHTML || !old.length) {
+    tabHTML = h;
+    if (!old.length) tabbar.innerHTML = h;
+    else {
+      const box = document.createElement('div');
+      box.innerHTML = h;
+      $$('.tab', box).forEach((n, i) => {
+        const o = old[i], cur = n.getAttribute('aria-current');
+        if (cur) o.setAttribute('aria-current', cur); else o.removeAttribute('aria-current');
+        if (!!$('.td', n) !== !!$('.td', o)) o.innerHTML = n.innerHTML; // a bolinha de novidades apareceu ou sumiu
+      });
+      const a = $('.tp', tabbar), b = $('.tp', box);
+      if (a.style.transform !== b.style.transform) {
+        a.style.transform = b.style.transform;
+        a.classList.remove('mv'); void a.offsetWidth; a.classList.add('mv'); // a pílula estica no caminho, como uma gota
+      }
+    }
+  }
+  paintTabLevel();
+}
+// A gotinha da aba Hoje enche junto com o dia: de qualquer aba dá para ver quanto falta
+function paintTabLevel() {
+  const w = $('.ti-w', tabbar);
+  if (w) w.style.transform = 'translateY(' + tabLevel(totalNow(), goalNow()) + 'px)';
 }
 // Redesenha só o que depende dos amigos, e só se mudou: um amigo atualizar o perfil não faz a tela piscar nem a rolagem pular
 function refreshFriendsUI() {
@@ -1588,7 +1622,8 @@ const A = {
   'toast-act': () => runToastAction(),
   update: () => applyUpdate(),
   tab: (el, d) => go(d.tab),
-  add: (el, d) => quickAdd(+d.ml),
+  add: (el, d) => quickAdd(+d.ml, null, el),
+  drop: (el, d, ev) => { const r = el.getBoundingClientRect(); slosh(el, 1.1, ((ev.clientX || r.left) - r.left) / r.width < 0.5 ? -13 : 13); haptic('light'); }, // tocar na gota faz a água balançar para o lado do toque
   // água comum ou com gás nos copos rápidos
   'set-water': (el, d) => { const w = drink(d.v); if (w.g !== 'w') return; S.last = w.id; save(); refreshPart('tQuick'); haptic('light'); },
   // segunda gota: painel dos outros líquidos (escolhe a bebida e toca no volume)
@@ -1609,7 +1644,7 @@ const A = {
   'entry-save': () => saveEntry(),
   'entry-del': () => deleteEntry(),
   day: (el, d) => openDay(d.day),
-  cal: (el, d) => { ym = shiftYm(ym || today().slice(0, 7), +d.n); render(true); },
+  cal: (el, d) => { ym = shiftYm(ym || today().slice(0, 7), +d.n); render(true); const c = $('.cal', view); if (c) c.classList.add(+d.n > 0 ? 'r' : 'l'); },
   'tip-x': (el, d) => { S.ui['tip_' + d.tip] = 1; save(); refreshPart('tTips'); if (tab === 'friends') render(true); },
   install: () => {
     if (!canInstall()) { openSheet(installSheet()); return; }
@@ -1685,7 +1720,7 @@ const A = {
   'fr-alerts': () => toggleAlerts(),
   'fr-hit': () => toggleOpt('hit'),
   'fr-week': () => toggleOpt('week'),
-  'fr-rank': (el, d) => { const v = rankId(d.v); if (S.ui.frRank === v) return; S.ui.frRank = v; save(); haptic('light'); render(true); },
+  'fr-rank': (el, d) => { const v = rankId(d.v); if (S.ui.frRank === v) return; S.ui.frRank = v; save(); haptic('light'); render(true); const p = $('.pod'); if (p) p.classList.add('seen'); },
   'fr-goal': () => setGoalShare(S.social.goal !== true),
   'fr-goal-on': () => setGoalShare(true),
   'fr-goal-off': () => setGoalShare(false),
@@ -1736,7 +1771,9 @@ document.addEventListener('click', (ev) => {
   const fn = A[el.getAttribute('data-action')];
   if (!fn) return;
   ev.preventDefault();
-  fn(el, el.dataset || {});
+  const seg = el.parentNode && el.parentNode.classList && el.parentNode.classList.contains('seg') ? segFrom(el) : null;
+  fn(el, el.dataset || {}, ev);
+  if (seg) segSlide($('.seg [data-action="' + el.getAttribute('data-action') + '"][aria-checked="true"]', sheetIsOpen() ? sheetBody : view), seg); // a marca do botão de escolha desliza
 });
 document.addEventListener('change', (ev) => {
   const el = ev.target, f = el && el.getAttribute ? el.getAttribute('data-field') : null;

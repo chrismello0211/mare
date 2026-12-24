@@ -2,6 +2,7 @@
 // animações, efeitos e a gota líquida. Não conhece as telas: só oferece peças.
 import { reducedMotion, haptic } from './platform.js';
 import { esc, clamp } from './store.js';
+import { flight, ripple, RIPPLE_MS, powerOf, sizeOf } from './motion.js';
 
 export const $ = (s, r) => (r || document).querySelector(s);
 export const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
@@ -21,23 +22,59 @@ const ICON = {
 export const svgI = (n, cls) => '<svg' + (cls ? ' class="' + cls + '"' : '') + ' viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + '</svg>';
 
 /* ---------- animação ---------- */
+const clock = () => performance.now(); // nunca volta: acertar a hora do celular no meio de uma animação não a deixa presa na tela
 // step(k) recebe 0→1 com easing; retornar false cancela.
 export function tween(ms, step) {
-  const t0 = Date.now();
+  const t0 = clock();
   (function frame() {
-    const x = Math.min(1, (Date.now() - t0) / ms);
+    const x = Math.min(1, (clock() - t0) / ms);
     if (step(1 - Math.pow(1 - x, 3)) === false || x >= 1) return;
     requestAnimationFrame(frame);
   })();
 }
-// Elementos com data-w="60" (e data-p="height" opcional) crescem até o valor via transição do CSS.
+// Elementos com data-w="60" (e data-p="height" opcional) crescem até o valor via transição do CSS, e os que têm data-in trocam a classe "to-see" por "seen" (a entrada deles é CSS).
+// Desde a 1.16.0 isso acontece quando eles aparecem na tela: os gráficos da Jornada e as missões ficam abaixo da dobra e terminavam de crescer antes de alguém chegar neles.
+export const fillBar = (el) => { el.style[el.getAttribute('data-p') || 'width'] = el.getAttribute('data-w') + '%'; };
+let eye = null, watched = [];
+function seen(box) {
+  $$('[data-w]', box).forEach(fillBar);
+  if (box.classList.contains('to-see')) { box.classList.remove('to-see'); box.classList.add('seen'); }
+}
 export function animBars(root) {
-  const els = $$('[data-w]', root);
-  if (!els.length) return;
-  const set = () => els.forEach((el) => { el.style[el.getAttribute('data-p') || 'width'] = el.getAttribute('data-w') + '%'; });
-  if (reducedMotion()) { set(); return; }
+  const els = $$('[data-w]', root), ins = $$('[data-in]', root);
+  if (!els.length && !ins.length) return;
+  if (reducedMotion() || !window.IntersectionObserver) { els.forEach(fillBar); return; }
   void root.offsetWidth; // força o layout para a transição partir do valor inicial
-  requestAnimationFrame(set);
+  if (!eye) {
+    eye = new IntersectionObserver((list) => {
+      list.forEach((x) => { // apareceu de verdade: um terço dele, ou 100 px do que é maior do que a tela (só a pontinha, atrás da barra de abas, ainda não conta)
+        if (!x.isIntersecting || (x.intersectionRatio < 0.3 && x.intersectionRect.height < 100)) return;
+        eye.unobserve(x.target);
+        watched = watched.filter((b) => b !== x.target);
+        seen(x.target);
+      });
+    }, { threshold: [0, 0.1, 0.2, 0.3] });
+  }
+  watched = watched.filter((b) => { const on = document.body.contains(b); if (!on) eye.unobserve(b); return on; }); // a tela que saiu não fica na espera
+  ins.forEach((el) => { el.classList.add('to-see'); });
+  els.map((el) => el.parentNode).concat(ins).forEach((b) => { if (watched.indexOf(b) < 0) { watched.push(b); eye.observe(b); } });
+}
+
+// Botão de escolha (kit.seg): a marca desliza do lugar antigo para o novo. A tela é redesenhada a cada toque, então o app guarda de onde a marca saiu (segFrom) e, com
+// o botão novo na tela, um "fantasma" dela faz o caminho. Parado, o botão é o de sempre: nada muda no leiaute.
+export const segFrom = (btn) => { const cur = $('[aria-checked="true"]', btn.parentNode); return cur && cur !== btn ? { l: cur.offsetLeft, w: cur.offsetWidth } : null; };
+export function segSlide(btn, from) {
+  if (!btn || !from || reducedMotion() || from.l === btn.offsetLeft) return;
+  const g = document.createElement('i');
+  g.className = 'seg-g';
+  g.style.left = btn.offsetLeft + 'px'; g.style.top = btn.offsetTop + 'px';
+  g.style.width = btn.offsetWidth + 'px'; g.style.height = btn.offsetHeight + 'px';
+  g.style.transform = 'translateX(' + (from.l - btn.offsetLeft) + 'px)';
+  btn.parentNode.insertBefore(g, btn.parentNode.firstChild);
+  btn.classList.add('sl');
+  void g.offsetWidth;
+  g.style.transform = 'translateX(0)';
+  setTimeout(() => { g.remove(); btn.classList.remove('sl'); }, 330);
 }
 
 /* ---------- botão voltar (Android) e histórico ---------- */
@@ -120,6 +157,8 @@ export function openSheet(html) {
     sheet.hidden = false;
     void sheet.offsetWidth;
     sheet.classList.add('open');
+    const tu = $('.tu');
+    if (tu) tu.classList.add('low'); // a maré que ainda está passando vai para trás do painel
     hPush();
   }
   // Foco no título (acessível) e não no campo, para o teclado não cobrir o painel.
@@ -195,28 +234,97 @@ panel.addEventListener('touchcancel', dragEnd);
 
 /* ---------- efeitos ---------- */
 const fx = $('#fx');
-// Gota que cai do topo da gota grande até a superfície da água (yv em coordenadas do viewBox)
-export function splash(el, yv) {
-  if (reducedMotion() || !el) return;
+// O gole (1.16.0). A gota sai do copo tocado (o.from = { x, y } na tela), sobe, entra pela ponta da gota grande e bate na água, que balança na proporção do volume.
+// Sem o copo (registro manual, atalho, segunda gota) ela só cai do alto. Devolve em quantos ms bate, para o app subir a água na hora certa; 0 = sem efeito.
+// O arco é feito quadro a quadro porque o offset-path do CSS só existe no Safari 16 em diante.
+export function pour(el, o) {
+  if (reducedMotion() || !el) return 0;
   const r = el.getBoundingClientRect();
-  if (r.bottom < 80 || r.top > window.innerHeight - 80) return; // gota fora da tela: sem efeito
-  const s = r.height / 240, x = r.left + r.width / 2, y0 = r.top - 30, y1 = r.top + clamp(yv, 24, 226) * s;
-  const d = document.createElement('div');
-  d.className = 'fx-drop';
-  d.style.left = x + 'px';
-  d.style.top = y0 + 'px';
-  fx.appendChild(d);
-  void d.offsetWidth;
-  d.style.transform = 'translateY(' + (y1 - y0 - 7) + 'px)';
-  setTimeout(() => {
-    d.remove();
-    const ring = document.createElement('div');
-    ring.className = 'fx-ring';
-    ring.style.left = x + 'px';
-    ring.style.top = y1 + 'px';
-    fx.appendChild(ring);
-    setTimeout(() => { ring.remove(); }, 650);
-  }, 430);
+  if (r.bottom < 80 || r.top > window.innerHeight - 80) return 0; // gota fora da tela: sem efeito
+  const k = r.height / 240, x = r.left + r.width / 2, y = r.top + clamp(el._st ? el._st.y : 238, 24, 226) * k; // onde a água está agora
+  const from = o.from || null, top = from ? Math.max(14, r.top - 26) : r.top - 30, ms = from ? 600 : 420;
+  const at = flight(from || { x: x, y: top }, { x: x, y: y - 6 }, top, ms), size = k < 0.6 ? 10 : sizeOf(o.ml);
+  // a gota e dois respingos que vêm atrás dela: [atraso em ms, tamanho, opacidade]
+  const parts = [[0, 1, 1]].concat(from ? [[46, 0.58, 0.8], [88, 0.36, 0.6]] : []).map((q) => {
+    const d = document.createElement('i');
+    d.className = 'fx-drop' + (o.alt ? ' alt' : '');
+    d.style.width = d.style.height = size * q[1] + 'px';
+    d.style.margin = -size * q[1] / 2 + 'px';
+    d.style.opacity = 0;
+    fx.appendChild(d);
+    return { d: d, lag: q[0], op: q[2] };
+  });
+  const t0 = clock();
+  (function frame() {
+    const t = clock() - t0;
+    if (t >= ms) {
+      parts.forEach((q) => { q.d.remove(); });
+      ringAt(x, y, size, o.alt);
+      slosh(el, powerOf(o.ml), from ? clamp((x - from.x) / 26, -4, 4) : 0);
+      return;
+    }
+    parts.forEach((q) => {
+      const u = t - q.lag, c = at(u);
+      q.d.style.opacity = u < 0 ? 0 : q.op;
+      // parada no alto ela é redonda; correndo, estica e ganha a ponta de gota (o canto que fica para trás)
+      q.d.style.borderTopLeftRadius = Math.round(50 * (1 - c.s)) + '%';
+      q.d.style.transform = 'translate(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px) rotate(' + c.r.toFixed(1) + 'deg) scaleY(' + (1 + 0.28 * c.s).toFixed(2) + ') rotate(45deg)';
+    });
+    requestAnimationFrame(frame);
+  })();
+  return ms;
+}
+// Onde a gota bateu: o anel que abre e uns pingos que saltam
+function ringAt(x, y, size, alt) {
+  const box = document.createElement('div');
+  box.className = 'fx-hit' + (alt ? ' alt' : '');
+  box.style.left = x + 'px';
+  box.style.top = y + 'px';
+  box.innerHTML = '<i class="fx-ring"></i>' + (size >= 11 ? '<i class="fx-sp s1"></i><i class="fx-sp s2"></i><i class="fx-sp s3"></i>' : '') + (size >= 15 ? '<i class="fx-sp s4"></i><i class="fx-sp s5"></i>' : '');
+  fx.appendChild(box);
+  setTimeout(() => { box.remove(); }, 720);
+}
+// A superfície reage: a onda cresce e se acalma, e pode balançar de lado (tilt, em graus). Mexe só no grupo .wv: o nível da água (.lv) é do dropTo.
+export function slosh(el, power, tilt) {
+  if (reducedMotion() || !el) return;
+  const hits = el._hits || (el._hits = []), running = hits.length > 0;
+  hits.push({ t: clock(), p: power, k: tilt || 0 });
+  if (running) return; // o quadro que já corre soma a batida nova
+  const wv = $$('.wv', el);
+  (function frame() {
+    const now = clock();
+    while (hits.length && now - hits[0].t >= RIPPLE_MS) hits.shift();
+    const w = ripple(hits, now), tr = hits.length ? 'rotate(' + w.r.toFixed(2) + ' 100 0) scale(1 ' + w.a.toFixed(3) + ')' : 'scale(1 1)';
+    wv.forEach((g) => { g.setAttribute('transform', tr); });
+    if (hits.length) requestAnimationFrame(frame);
+  })();
+}
+// Água com gás borbulha por um instante
+export function fizz(el) {
+  if (reducedMotion() || !el) return;
+  clearTimeout(el._fz);
+  el.classList.add('fizz');
+  el._fz = setTimeout(() => { el.classList.remove('fizz'); }, 2600);
+}
+// Uma faixa de onda que se repete: o desenho tem 4 voltas iguais e desliza metade da largura, então o laço não tem emenda. Serve à maré da tela e ao cartão da turma.
+export const waveStrip = (cls, defs, fill) => '<svg class="' + cls + '" viewBox="0 0 240 100" preserveAspectRatio="none" focusable="false" aria-hidden="true">' + (defs || '') +
+  '<path' + (fill ? ' fill="' + fill + '"' : '') + ' d="M0 4Q15 0 30 4T60 4T90 4T120 4T150 4T180 4T210 4T240 4V100H0Z"/></svg>';
+// A maré sobe (1.16.0): a festa da meta do dia e da turma completa. A água sobe até a altura do cartão de conquista, que parece boiar nela, e depois desce.
+// Tem camada própria (.tu, no body), abaixo do aviso: o "Desfazer" do gole continua à vista por cima da água.
+function tideUp() {
+  const box = document.createElement('div');
+  let bu = '';
+  for (let i = 0; i < 16; i++) {
+    const z = 5 + Math.random() * 10;
+    bu += '<i class="tu-o" style="left:' + (3 + i * 6 + Math.random() * 3).toFixed(1) + '%;width:' + z.toFixed(1) + 'px;height:' + z.toFixed(1) + 'px;animation-delay:' + (0.25 + Math.random() * 1.3).toFixed(2) +
+      's;animation-duration:' + (1.3 + Math.random() * 0.8).toFixed(2) + 's"></i>';
+  }
+  box.className = 'tu' + (sheetOpen ? ' low' : ''); // com um painel aberto a maré passa por trás dele: quem está digitando não perde o campo de vista
+  box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = '<div class="tu-in">' + waveStrip('tu-w b') +
+    waveStrip('tu-w f', '<defs><linearGradient id="tuG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="st1"/><stop offset=".5" class="st2"/></linearGradient></defs>', 'url(#tuG)') + bu + '</div>';
+  document.body.appendChild(box);
+  setTimeout(() => { box.remove(); }, 3700);
 }
 export function confetti() {
   if (reducedMotion()) return;
@@ -246,34 +354,41 @@ export function floatEmoji(el, emoji) {
   fx.appendChild(e);
   setTimeout(() => { e.remove(); }, 1000);
 }
-// Cartão central de conquista (medalha, missão, nível). Fila: um de cada vez.
+// Cartão central de conquista (medalha, missão, nível). Fila: um de cada vez. party = a festa que entra junto com o cartão: 'tide' (a maré sobe) ou 'confetti'.
+// O cartão fica bem em cima da gota, então depois de um gole ele espera a água subir (popAfter): antes da 1.16.0 ele a tampava no melhor momento.
+// Uma festa por fila: quando um gole fecha várias coisas, a primeira comemora e as outras só mostram o cartão.
 const pops = [];
-let popping = false;
-export const popBusy = () => popping || pops.length > 0; // há um cartão de conquista na tela ou na fila
-export function pop(e, kind, title, sub) {
-  pops.push([e, kind, title, sub]);
-  if (!popping) nextPop();
+let popping = false, partied = false, popAt = 0;
+export const popBusy = () => popping || pops.length > 0; // há um cartão de conquista na tela, na fila ou esperando a água
+export const popAfter = (ms) => { popAt = clock() + ms; };
+export function pop(e, kind, title, sub, party) {
+  pops.push([e, kind, title, sub, party]);
+  if (popping) return;
+  popping = true;
+  const left = popAt - clock();
+  if (left > 0) setTimeout(nextPop, left); else nextPop();
 }
 function nextPop() {
   const p = pops.shift();
-  if (!p) { popping = false; return; }
-  popping = true;
+  if (!p) { popping = false; partied = false; return; }
+  const sea = p[4] === 'tide' && !partied && !reducedMotion();
+  if (p[4] && !partied) { partied = true; if (sea) tideUp(); else confetti(); }
   haptic('success');
   announce(p[1] + ': ' + p[2]);
   const el = document.createElement('div');
-  el.className = 'medal-pop';
+  el.className = 'medal-pop' + (sea ? ' sea' : '');
   el.innerHTML = '<div class="mp-in"><span class="mp-e">' + p[0] + '</span><span class="mp-k">' + esc(p[1]) +
     '</span><b>' + esc(p[2]) + '</b><small>' + esc(p[3]) + '</small></div>';
   fx.appendChild(el);
   setTimeout(() => {
     el.classList.add('out');
     setTimeout(() => { el.remove(); nextPop(); }, 360);
-  }, reducedMotion() ? 1800 : 2400);
+  }, reducedMotion() ? 1800 : sea ? 2700 : 2400);
 }
 
 /* ---------- a gota líquida ---------- */
 // viewBox 200×240. Ondas: caminhos longos que deslizam na horizontal (SMIL, nativo e leve).
-// O nível sobe/desce trocando o transform dos grupos .lv. O texto branco é recortado pela
+// O nível sobe/desce trocando o transform dos grupos .lv, e a superfície balança nos grupos .wv, dentro deles (slosh). O texto branco é recortado pela
 // mesma onda, então o número fica branco exatamente onde a água passa.
 const DROP = 'M100 6C82 34 18 92 18 150A82 82 0 0 0 182 150C182 92 118 34 100 6Z';
 function wave(amp, half) {
@@ -282,6 +397,8 @@ function wave(amp, half) {
   return d + 'V320H-240Z';
 }
 const W1 = wave(5, 50), W2 = wave(6, 60);
+// As bolhas da água com gás: ficam escondidas e só sobem com a classe "fizz" (ver fizz)
+const FIZZ = '<g class="fz">' + [[62, 2], [78, 2.8], [90, 1.8], [104, 2.6], [116, 2], [130, 2.4], [84, 2.2], [110, 1.7], [98, 2.9]].map((b) => '<circle cx="' + b[0] + '" cy="66" r="' + b[1] + '"/>').join('') + '</g>';
 const BUBBLES = [[72, 3, 3.4, 0], [118, 2.2, 2.8, 1.1], [96, 2.6, 4.1, 2]].map((b) =>
   '<circle class="bub" cx="' + b[0] + '" cy="74" r="' + b[1] + '" opacity="0">' +
   '<animate attributeName="cy" values="74;8" dur="' + b[2] + 's" begin="' + b[3] + 's" repeatCount="indefinite"/>' +
@@ -301,12 +418,12 @@ export function dropSVG(id, txt) {
   return '<svg viewBox="0 0 200 240" role="img" aria-label="' + esc(txt.label || '') + '"><defs>' +
     '<clipPath id="' + id + 'C"><path d="' + DROP + '"/></clipPath>' +
     // máscara (e não clipPath): clipPath só aceita formas, e o <g class="lv"> que sobe/desce com a água o invalidava
-    '<mask id="' + id + 'W" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="240">' + lv + '<path fill="#fff" d="' + W1 + '">' + mv(-100, 3.6) + '</path></g></mask>' +
+    '<mask id="' + id + 'W" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="240">' + lv + '<g class="wv"><path fill="#fff" d="' + W1 + '">' + mv(-100, 3.6) + '</path></g></g></mask>' +
     '<linearGradient id="' + id + 'G" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="st1"/><stop offset="1" class="st2"/></linearGradient>' +
     '</defs><path class="d-bg" d="' + DROP + '"/>' + texts('') +
     '<g clip-path="url(#' + id + 'C)">' +
-      lv + '<g transform="translate(0 -5)"><path class="w-back" d="' + W2 + '">' + mv(120, 5.2) + '</path></g></g>' +
-      lv + '<path fill="url(#' + id + 'G)" d="' + W1 + '">' + mv(-100, 3.6) + '</path>' + (a ? BUBBLES : '') + '</g>' +
+      lv + '<g class="wv"><g transform="translate(0 -5)"><path class="w-back" d="' + W2 + '">' + mv(120, 5.2) + '</path></g></g></g>' +
+      lv + '<g class="wv"><path fill="url(#' + id + 'G)" d="' + W1 + '">' + mv(-100, 3.6) + '</path></g>' + (a ? BUBBLES + FIZZ : '') + '</g>' +
     '</g><g mask="url(#' + id + 'W)">' + texts(' w') + '</g>' +
     '<path class="shine" d="M46 128A60 60 0 0 1 66 96"/><path class="d-line" d="' + DROP + '"/></svg>';
 }

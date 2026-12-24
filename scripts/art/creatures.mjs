@@ -2,13 +2,14 @@
 // Estilo: formas redondas, duas cores chapadas por bicho, olhos grandes, bochechas e sorriso.
 // Regras (para funcionar igual em qualquer navegador, inclusive iOS 12): só <path>, <circle>, <ellipse>, <polygon> e <g>;
 // nada de id, <use>, <defs>, gradiente ou clip-path. O "medalhão" (fundo, anel e brilho) é feito em CSS (.bdg).
-// Classes que o CSS usa: cr = o desenho todo; fc = o rostinho; hl = brilho; bb = bolhinhas.
+// Classes que o CSS usa: cr = o desenho todo; fc = o rostinho; ey = um olho; hl = brilho; bb = bolhinhas.
 // No estado "bloqueado" o CSS pinta tudo de cinza-azulado (silhueta) e esconde fc, hl e bb. Nos tamanhos pequenos esconde bb.
 import { tube, part } from './tube.mjs';
 
 const f = (n) => Math.round(n * 10) / 10;
 const INK = '#23324B', BLUSH = '#FF8DA1';
-const eye = (x, y, r) => { r = r || 1; return `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(2.7 * r)}" ry="${f(3.3 * r)}" fill="${INK}"/><circle cx="${f(x + 0.9 * r)}" cy="${f(y - 1.2 * r)}" r="${f(1.05 * r)}" fill="#fff"/>`; };
+// cada olho é um grupo .ey: é ele que o CSS achata para o mascote piscar (1.16.0)
+const eye = (x, y, r) => { r = r || 1; return `<g class="ey"><ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(2.7 * r)}" ry="${f(3.3 * r)}" fill="${INK}"/><circle cx="${f(x + 0.9 * r)}" cy="${f(y - 1.2 * r)}" r="${f(1.05 * r)}" fill="#fff"/></g>`; };
 const cheek = (x, y, r, c, o) => { r = r || 1; return `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(3.4 * r)}" ry="${f(2.1 * r)}" fill="${c || BLUSH}" opacity="${o || '.6'}"/>`; }; // c, o: cor e opacidade, para corpos em que o rosa padrão fica sujo
 const smile = (x, y, w, r) => { w = w || 5; r = r || 1; return `<path d="M${f(x - w / 2)} ${f(y)}Q${f(x)} ${f(y + w * 0.6)} ${f(x + w / 2)} ${f(y)}" fill="none" stroke="${INK}" stroke-width="${f(1.6 * r)}" stroke-linecap="round"/>`; };
 // rostinho de frente: dois olhos, duas bochechas e um sorriso

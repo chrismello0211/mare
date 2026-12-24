@@ -8,7 +8,7 @@
 // deixar; nunca os litros bebidos nem os horários; textos sempre positivos (ninguém é "o último": quem não entra na conta fica numa lista à parte).
 import { INSIGNIAS, ACHIEVEMENTS, mascotOf, addDays, keyToDate, CREW_MONTH_MINE } from './core.js';
 import { S, SOC, ACCT, esc, plural, today, shortDate, vol } from './store.js';
-import { sheetHead } from './ui.js';
+import { sheetHead, waveStrip } from './ui.js';
 import { notifStatus } from './platform.js';
 import { badge } from './art.js';
 import { btn, sbtn, sec, row, sw, seg, empty, att, shareIco, tip, endsIn } from './kit.js';
@@ -73,9 +73,18 @@ function summaryOf(ms, by) {
   if (by === 'streak') return turmaStreak(ms);
   return turma(myLive(S, today()), SOC.st.friends.map((f) => liveOf(f, today())));
 }
+// A água do cartão (1.16.0): o nível é a parte da turma que já bateu a meta (ou os dias na meta, na visão da semana), e sobe quando alguém bate. tideAt.p guarda o nível que
+// está na tela, para a água partir dele; o app.js o zera ao entrar na aba. Sem conta para mostrar (ninguém registrou ainda, ou as sequências), maré baixa.
+export const tideAt = { p: 0 };
+const tideY = (p) => Math.round(88 - 0.86 * p); // quanto a água desce dentro do cartão, em %
+function tideWater(p) {
+  const from = tideAt.p;
+  tideAt.p = p;
+  return '<span class="tide-w" aria-hidden="true" style="transform:translateY(' + tideY(from) + '%)" data-y="' + tideY(p) + '">' + waveStrip('tw b') + waveStrip('tw f') + '</span>';
+}
 function tideCard(tm, by) {
   const p = tm.total ? Math.round((tm.met / tm.total) * 100) : 0, lbl = TIDE[by];
-  return '<section class="tide ' + tm.kind + '" aria-label="' + lbl[0] + '"><span class="tide-k">' + lbl[0] + '</span><p class="tide-t">' + tm.text + '</p><p class="tide-s">' + tm.sub +
+  return '<section class="tide ' + tm.kind + '" aria-label="' + lbl[0] + '">' + tideWater(p) + '<span class="tide-k">' + lbl[0] + '</span><p class="tide-t">' + tm.text + '</p><p class="tide-s">' + tm.sub +
     '</p>' + (tm.kind === 'quiet' || !tm.total ? '' : '<div class="bar" role="progressbar" aria-label="' + lbl[1] + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
       p + '"><i data-w="' + p + '"></i></div>') + '</section>';
 }
@@ -163,8 +172,8 @@ function rankCard(ms, by, t) {
   const rest = bd.rest.map((m) => rankRow({ m: m, rank: 0, v: 0, rest: true }, by, t)).join('');
   return '<section class="card rk" aria-label="Ranking da turma"><div class="card-h"><h2>Ranking da turma</h2><small>' + plural(ms.length, 'pessoa', 'pessoas') + '</small></div>' +
     seg('fr-rank', by, RANKS.map((r) => [r.id, r.n]), 'Ver o ranking de') +
-    (pod ? '<ol class="pod">' + pod.map((it) => podiumCell(it, by, t)).join('') + '</ol>' : '') +
-    (rows ? '<ul class="rk-l">' + rows + '</ul>' : '') +
+    (pod ? '<ol class="pod" data-in>' + pod.map((it) => podiumCell(it, by, t)).join('') + '</ol>' : '') +
+    (rows ? '<ul class="rk-l" data-in>' + rows + '</ul>' : '') +
     (rest ? '<p class="rk-rest">' + REST[by] + '</p><ul class="rk-l">' + rest + '</ul>' : '') + '</section>';
 }
 function reqCard(list, incoming) {
@@ -224,7 +233,7 @@ export function friendsView(ctx) {
   if (!mine().on) return introView(ctx || {});
   const st = SOC.st, t = today(), by = rankId(S.ui.frRank), ms = members(t), any = st.friends.length > 0;
   return '<header class="page-h fr-h"><div><h1 class="h1">Amigos</h1><p class="eyebrow">Cada gole conta, juntos</p></div>' +
-    '<button class="chip fr-me" type="button" data-action="fr-profile" aria-label="Meu perfil">' + myAvatar(34) + '<span>Perfil</span></button></header>' +
+    '<button class="chip fr-me" data-in type="button" data-action="fr-profile" aria-label="Meu perfil">' + myAvatar(34) + '<span>Perfil</span></button></header>' +
     notice() + (st.reqIn.length ? reqCard(st.reqIn, true) : '') + pushCard() + goalCard() +
     (any ? tideCard(summaryOf(ms, by), by) + crewCard() + rankCard(ms, by, t) : aloneCard()) + inviteCard() +
     (st.reqOut.length ? reqCard(st.reqOut, false) : '') +
@@ -372,7 +381,7 @@ export function crewHTML() {
   const st = SOC.st;
   if (!mine().on || !st.friends.length) return '';
   const t = today(), tm = turma(myLive(S, t), st.friends.map((f) => liveOf(f, t))), show = st.friends.slice(0, 2), more = st.friends.length - show.length;
-  return '<section class="card crew"><button class="crew-b" type="button" data-action="tab" data-tab="friends" aria-label="Maré da turma: ' + tm.text + '. Abrir amigos">' +
+  return '<section class="card crew"><button class="crew-b" data-in type="button" data-action="tab" data-tab="friends" aria-label="Maré da turma: ' + tm.text + '. Abrir amigos">' +
     '<span class="av-stack">' + myAvatar(38) + show.map((f) => avatar(f.mc, 38, ringOf(liveOf(f, t)))).join('') + (more > 0 ? '<span class="av-more">+' + more + '</span>' : '') +
     '</span><span class="crew-t"><span class="crew-k">Maré da turma</span><b>' + tm.text + '</b><small>' + tm.sub + '</small></span><span class="crew-go" aria-hidden="true">›</span></button></section>';
 }
