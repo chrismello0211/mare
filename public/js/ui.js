@@ -2,7 +2,7 @@
 // animações, efeitos e a gota líquida. Não conhece as telas: só oferece peças.
 import { reducedMotion, haptic } from './platform.js';
 import { esc, clamp } from './store.js';
-import { flight, ripple, RIPPLE_MS, powerOf, sizeOf } from './motion.js';
+import { flight, ripple, RIPPLE_MS, powerOf, sizeOf, spring, resting } from './motion.js';
 
 export const $ = (s, r) => (r || document).querySelector(s);
 export const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
@@ -81,6 +81,8 @@ export function segSlide(btn, from) {
 // Painéis e abas empilham entradas no histórico; o "voltar" do sistema fecha o painel ou volta para Hoje.
 // Voltas programáticas são agrupadas num único history.go(-n), e pushes durante uma volta ficam na fila.
 let silent = 0, queued = 0, pending = 0, popFn = null;
+// A rolagem é do app (1.17.0): sem isto, a volta que fecha um painel levava a tela para o alto, porque o navegador devolvia a posição de quando o fundo já estava travado
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 export const onBack = (fn) => { popFn = fn; };
 export function hPush() {
   if (silent || pending) queued++;
@@ -100,6 +102,7 @@ function flushBack() {
 }
 window.addEventListener('popstate', () => {
   if (silent) { silent--; if (!silent) flushQueued(); return; }
+  if (full) { closeFull(true); return; }
   if (sheetOpen) { closeSheet(true); return; }
   if (popFn) popFn();
 });
@@ -190,12 +193,44 @@ export function confirmSheet(title, text, okLabel, danger, fn) {
 }
 export function runConfirm() { const f = confirmFn; confirmFn = null; closeSheet(); if (f) f(); }
 
-// Esc fecha; Tab fica preso dentro do painel
+/* ---------- tela cheia (1.17.0): a retrospectiva ---------- */
+// el cobre tudo, trava a rolagem de trás, fecha no "voltar" do Android e no Esc e devolve o foco a quem abriu. o = { label, focus (seletor), keys(e), closed() }
+let full = null;
+export const fullIsOpen = () => !!full;
+export function openFull(el, o) {
+  if (full) return;
+  full = { el: el, o: o, back: document.activeElement, y: window.pageYOffset || 0 };
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', o.label);
+  document.body.style.top = -full.y + 'px';
+  document.body.classList.add('lock');
+  document.body.appendChild(el);
+  void el.offsetWidth;
+  el.classList.add('open');
+  const f = $(o.focus, el);
+  if (f) { try { f.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
+  hPush();
+}
+export function closeFull(fromPop) {
+  const x = full;
+  if (!x) return;
+  full = null;
+  x.el.classList.remove('open');
+  document.body.classList.remove('lock');
+  document.body.style.top = '';
+  window.scrollTo(0, x.y);
+  setTimeout(() => { x.el.remove(); }, 380);
+  if (x.back && x.back.focus && document.body.contains(x.back)) { try { x.back.focus({ preventScroll: true }); } catch (e) { /* ignora */ } }
+  if (!fromPop) hBack();
+  if (x.o.closed) x.o.closed();
+}
+
+// Esc fecha; Tab fica preso dentro do painel (ou da tela cheia)
 document.addEventListener('keydown', (e) => {
-  if (!sheetOpen) return;
-  if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); closeSheet(); return; }
+  if (!sheetOpen && !full) return;
+  if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); if (full) closeFull(); else closeSheet(); return; }
+  if (full && full.o.keys) full.o.keys(e);
   if (e.key !== 'Tab') return;
-  const f = $$('button:not([disabled]), input:not([type="file"]), select, textarea', panel).filter((x) => x.offsetParent !== null);
+  const f = $$('button:not([disabled]), input:not([type="file"]), select, textarea', full ? full.el : panel).filter((x) => x.offsetParent !== null && x.tabIndex >= 0);
   if (!f.length) return;
   const first = f[0], last = f[f.length - 1];
   if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -284,20 +319,45 @@ function ringAt(x, y, size, alt) {
   fx.appendChild(box);
   setTimeout(() => { box.remove(); }, 720);
 }
-// A superfície reage: a onda cresce e se acalma, e pode balançar de lado (tilt, em graus). Mexe só no grupo .wv: o nível da água (.lv) é do dropTo.
-export function slosh(el, power, tilt) {
-  if (reducedMotion() || !el) return;
-  const hits = el._hits || (el._hits = []), running = hits.length > 0;
-  hits.push({ t: clock(), p: power, k: tilt || 0 });
-  if (running) return; // o quadro que já corre soma a batida nova
-  const wv = $$('.wv', el);
+// A superfície da água. Duas coisas mexem nela, e só no grupo .wv (o nível, .lv, é do dropTo): as batidas (slosh), que fazem a onda crescer e se acalmar, e a inclinação do celular
+// (leanTo, 1.17.0), que a água persegue como uma mola. Cada gota guarda o seu estado em el._sf, e o quadro só corre enquanto alguma coisa ainda se mexe.
+let lean = 0; // o ângulo que o sensor pede, em graus; 0 com a opção desligada
+const surf = (el) => el._sf || (el._sf = { hits: [], a: lean, v: 0, on: false });
+function stir(el) {
+  const s = surf(el), wv = $$('.wv', el);
+  let last = clock();
+  if (s.on) return; // o quadro que já corre leva em conta o que mudou
+  s.on = true;
   (function frame() {
     const now = clock();
-    while (hits.length && now - hits[0].t >= RIPPLE_MS) hits.shift();
-    const w = ripple(hits, now), tr = hits.length ? 'rotate(' + w.r.toFixed(2) + ' 100 0) scale(1 ' + w.a.toFixed(3) + ')' : 'scale(1 1)';
+    while (s.hits.length && now - s.hits[0].t >= RIPPLE_MS) s.hits.shift();
+    spring(s, lean, now - last);
+    last = now;
+    if (!s.hits.length && resting(s, lean)) { s.a = lean; s.v = 0; s.on = false; }
+    const w = ripple(s.hits, now), c = (150 - (el._st ? el._st.y : 238)).toFixed(1); // c = o centro da parte redonda da gota: girando em volta dele, a água não aumenta nem diminui
+    const tr = !s.on && !s.a ? 'scale(1 1)' : (s.a ? 'rotate(' + s.a.toFixed(2) + ' 100 ' + c + ') ' : '') + 'rotate(' + w.r.toFixed(2) + ' 100 0) scale(1 ' + (w.a + Math.min(1.2, Math.abs(s.v) / 130)).toFixed(3) + ')';
     wv.forEach((g) => { g.setAttribute('transform', tr); });
-    if (hits.length) requestAnimationFrame(frame);
+    if (s.on) requestAnimationFrame(frame);
   })();
+}
+export function slosh(el, power, tilt) { // power = a força da batida; tilt = quanto ela balança de lado, em graus
+  if (reducedMotion() || !el) return;
+  surf(el).hits.push({ t: clock(), p: power, k: tilt || 0 });
+  stir(el);
+}
+export function leanTo(deg) {
+  lean = reducedMotion() ? 0 : deg;
+  ['#drop', '#drop2'].forEach((id) => { const el = $(id); if (el) stir(el); });
+}
+// O fio de água de quem segura a gota para encher (1.17.0): cai do alto da tela por trás do texto (.jet), entra pela ponta (.jt, dentro do desenho) e para de cair quando o dedo solta
+export function jet(el, on) {
+  const box = el && el.closest ? el.closest('.hero') : null;
+  if (reducedMotion() || !box) return;
+  box.classList.remove('jet-off');
+  if (on) { box.classList.add('jet-on'); return; }
+  box.classList.remove('jet-on');
+  box.classList.add('jet-off');
+  setTimeout(() => { box.classList.remove('jet-off'); }, 340);
 }
 // Água com gás borbulha por um instante
 export function fizz(el) {
@@ -353,6 +413,23 @@ export function floatEmoji(el, emoji) {
   e.style.top = (r.top + r.height / 2) + 'px';
   fx.appendChild(e);
   setTimeout(() => { e.remove(); }, 1000);
+}
+// O mascote grande dá um pulinho quando é tocado e solta umas bolhas (1.17.0)
+export function hop(b) {
+  if (reducedMotion() || !b || b.classList.contains('lock')) return;
+  b.classList.remove('hop');
+  void b.offsetWidth;
+  b.classList.add('hop');
+  const r = b.getBoundingClientRect(), box = document.createElement('div');
+  box.className = 'fx-bub';
+  box.style.left = r.left + r.width / 2 + 'px';
+  box.style.top = r.top + r.height * 0.45 + 'px';
+  for (let i = 0; i < 8; i++) {
+    const z = 5 + Math.random() * 8;
+    box.innerHTML += '<i style="left:' + ((i - 3.5) * r.width * 0.12 + Math.random() * 10 - 5).toFixed(0) + 'px;width:' + z.toFixed(0) + 'px;height:' + z.toFixed(0) + 'px;animation-delay:' + (0.12 + Math.random() * 0.25).toFixed(2) + 's"></i>';
+  }
+  fx.appendChild(box);
+  setTimeout(() => { box.remove(); }, 1500);
 }
 // Cartão central de conquista (medalha, missão, nível). Fila: um de cada vez. party = a festa que entra junto com o cartão: 'tide' (a maré sobe) ou 'confetti'.
 // O cartão fica bem em cima da gota, então depois de um gole ele espera a água subir (popAfter): antes da 1.16.0 ele a tampava no melhor momento.
@@ -420,7 +497,7 @@ export function dropSVG(id, txt) {
     // máscara (e não clipPath): clipPath só aceita formas, e o <g class="lv"> que sobe/desce com a água o invalidava
     '<mask id="' + id + 'W" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="240">' + lv + '<g class="wv"><path fill="#fff" d="' + W1 + '">' + mv(-100, 3.6) + '</path></g></g></mask>' +
     '<linearGradient id="' + id + 'G" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="st1"/><stop offset="1" class="st2"/></linearGradient>' +
-    '</defs><path class="d-bg" d="' + DROP + '"/>' + texts('') +
+    '</defs><path class="d-bg" d="' + DROP + '"/>' + (a && id === 'hd' ? '<g clip-path="url(#' + id + 'C)"><g class="jt"><rect x="96" y="0" width="8" height="240"/><path d="M98.6 0V240"/></g></g>' : '') + texts('') +
     '<g clip-path="url(#' + id + 'C)">' +
       lv + '<g class="wv"><g transform="translate(0 -5)"><path class="w-back" d="' + W2 + '">' + mv(120, 5.2) + '</path></g></g></g>' +
       lv + '<g class="wv"><path fill="url(#' + id + 'G)" d="' + W1 + '">' + mv(-100, 3.6) + '</path></g>' + (a ? BUBBLES + FIZZ : '') + '</g>' +

@@ -364,3 +364,47 @@ test('com cartões de conquista na tela (e na fila) a tela espera o último sumi
   expect(await becomes(page, '9.9.1', 20000)).toBe(true);
   expect(Date.now() - t0, 'recarregou com a fila de cartões ainda na tela').toBeGreaterThan(6000);
 });
+
+// 1.17.0: a retrospectiva (tela cheia) e a gota que está sendo enchida também não são momentos de recarregar
+test('com a retrospectiva aberta a tela espera, e recarrega quando ela fecha', async ({ page }) => {
+  const s = await site();
+  await page.clock.install({ time: new Date('2026-12-26T14:00:00-03:00') });
+  // sem insígnia nova na fila: o painel dela também segura a recarga, e aqui quem segura é só a retrospectiva
+  await seed(page, { rows: Array.from({ length: 10 }, (_, i) => [i + 1, [[9, 0, 1200], [15, 0, 1600]]]), medals: true, insignias: { concha: 10, estrela: 8, baiacu: 5, tartaruga: 2 }, ui: { tip_rc2026: 0 } });
+  s.deploy(PUB);
+  await page.goto(s.base);
+  await ready(page);
+  await page.locator('.rc-card').getByRole('button', { name: 'Mergulhar' }).click();
+  await expect(page.locator('.rc')).toHaveClass(/\bopen\b/);
+  s.deploy(next('9.9.1'));
+  await comeBack(page);
+  await took(page, '9.9.1');
+  await sleep(4000);
+  expect(await version(page)).toBe(CURRENT);
+  await expect(page.locator('.rc')).toHaveClass(/\bopen\b/);
+  await page.keyboard.press('Escape');
+  expect(await becomes(page, '9.9.1', 12000)).toBe(true);
+});
+
+test('com a pessoa segurando a gota a tela espera: o que caiu é registrado, e só depois ela recarrega', async ({ page }) => {
+  const s = await site();
+  await seed(page, { todayMl: 500 });
+  s.deploy(PUB);
+  await page.goto(s.base);
+  await ready(page);
+  await sleep(1800);
+  s.deploy(next('9.9.1'));
+  const r = await page.locator('#drop').boundingBox();
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height * 0.62);
+  await page.mouse.down();
+  await expect(page.locator('#holdTag')).toHaveClass(/\bon\b/, { timeout: 4000 });
+  await comeBack(page);
+  await took(page, '9.9.1');
+  await sleep(2500);
+  expect(await version(page)).toBe(CURRENT);
+  await page.mouse.up();
+  const kept = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('mare:v1')).days)[0].entries.map((e) => e.ml)), es = await kept();
+  expect(es.length).toBe(2);
+  expect(await becomes(page, '9.9.1', 20000)).toBe(true);
+  expect(await kept()).toEqual(es);
+});

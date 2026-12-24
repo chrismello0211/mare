@@ -3,24 +3,26 @@
 import { ACTIVITY, drink, isWater, mixOn, retired, uid, dayKey, keyToDate, minOf, fmtHM, expectedBy, nextReminderAt, climateBonus, goalToday,
   missionFor, missionProgress, extrasDue, extraKey, challengesDue, newAchievements, medalDates, newInsignias, insigniaDates, insigniaById, achievementById, mergeAch, CREW_MIN, streak, buildICS, defaults,
   migrate } from './core.js';
-import { KEY, S, SOC, ACCT, setS, applyMix, hooks, load, save, clamp, num, plural, byT, shiftYm, today, goalNow, totalNow, otherNow, othersOn, ensureDay,
+import { KEY, S, SOC, ACCT, setS, applyMix, hooks, load, save, clamp, num, plural, byT, shiftYm, today, goalNow, totalNow, otherNow, othersOn, ensureDay, firstName,
   syncTodayGoal, allMl, U, vol, toMl, fromMl, big, esc, wait } from './store.js';
-import { $, $$, tween, animBars, fillBar, onBack, hPush, hBack, toast, hideToast, runToastAction, showBanner, sheetBody, sheetIsOpen, openSheet,
-  closeSheet, onSheetClose, confirmSheet, runConfirm, pour, slosh, fizz, confetti, pop, popBusy, popAfter, dropTo, floatEmoji, segFrom, segSlide } from './ui.js';
-import { tabLevel } from './motion.js';
-import { isNative, reducedMotion, onMedia, haptic, registerSW, applyUpdate, reloadApp, autoReloadOk, notifStatus, requestNotifPermission,
+import { $, $$, tween, animBars, fillBar, onBack, hPush, hBack, fullIsOpen, closeFull, toast, hideToast, runToastAction, showBanner, sheetBody, sheetIsOpen, openSheet,
+  closeSheet, onSheetClose, confirmSheet, runConfirm, pour, slosh, leanTo, jet, fizz, hop, confetti, pop, popBusy, popAfter, dropTo, floatEmoji, segFrom, segSlide } from './ui.js';
+import { tabLevel, waterAngle, poured } from './motion.js';
+import { skyAt, placeOf, blend } from './sky.js';
+import { recap, recapYear } from './recap.js';
+import { isNative, isIOS, reducedMotion, onMedia, haptic, hasMotion, askMotion, onMotion, registerSW, applyUpdate, reloadApp, autoReloadOk, notifStatus, requestNotifPermission,
   showNotification, scheduleNative, clearBadge, drainInbox, initInstall, canInstall, promptInstall, getCoords, fetchMaxTemp, saveFile, share,
   persistStorage, copyText } from './platform.js';
 import { TODAY_PARTS, todayView, historyView, journeyView, settingsView, onboardingView, OB_STEPS, tabbarHTML, othersSheet, otherNote,
   entrySheet, daySheet, installSheet, notifHelpSheet, dropOpts, dropOpts2, drop2Label, paceInfo, goalSumHTML, remNoteText, shareText,
-  insigniaSheet, unlockSheet, newsSheet, fmtW } from './views.js';
+  insigniaSheet, unlockSheet, newsSheet, fmtW, skyHTML, greet } from './views.js';
 import { friendsView, friendSheet, profileSheet, codeSheet, aboutSheet, friendsSig, crewSig, crewMonthSig, inviteInfo, alertsOn, alertsNote, hitOn, weekOn, hitNote, weekNote, tideAt } from './friends-view.js';
 import { CACHE_KEY, cleanState, cleanNick, codeFromURL, normCode, validCode, inviteLink, inviteText, fmtCode, profilePayload, liveOf, myLive, turma,
   waveFor, seenWaves, arrivals, joinedText, rankId, errText, crewDue, crewMonthDue } from './social.js';
 import { cleanEmail, emailShort, createProblem, signInProblem, resetProblem, authText, isBadLogin, ACCT_KEY, MARK_KEY, cleanAcct, restorePlan, applyPlan, applyPrefs, achAhead, pgAhead, mergePg } from './account.js';
 import { createSheet, signinSheet, resetSheet, resetDoneSheet, deleteSheet } from './account-view.js';
 
-export const APP_VERSION = '1.16.0'; // aumente a cada deploy, junto com VERSION no sw.js
+export const APP_VERSION = '1.17.0'; // aumente a cada deploy, junto com VERSION no sw.js
 
 // Os cartões de novidades: só o mais novo (tip_news20, da 1.11.0) aparece; os de antes (1.2, 1.5, 1.6, 1.7, 1.9 e 1.10) já não voltam, mas ficam marcados como vistos
 // sempre que a pessoa vê o de agora, abre o painel, começa do zero ou chega por uma conta.
@@ -61,8 +63,19 @@ function applyTheme() {
   let t = S.profile.theme;
   if (t === 'auto') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', t);
-  const m = $('meta[name=theme-color]');
-  if (m) m.setAttribute('content', t === 'dark' ? '#06121F' : '#F3F8FC');
+  paintSky();
+}
+// O céu (1.17.0): a cor do alto da tela em todas as abas e, na Hoje, o sol ou a lua atrás da gota. Muda com a hora: o app repinta ao abrir, ao voltar para a frente e a cada minuto.
+let zone = '';
+function paintSky() {
+  if (!zone) { try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '-'; } catch (e) { zone = '-'; } }
+  const now = new Date(), root = document.documentElement, dark = root.getAttribute('data-theme') === 'dark', m = $('meta[name=theme-color]'), el = $('#sky'),
+    sk = skyAt(now.getTime(), placeOf(zone, now.getTimezoneOffset(), S.ui.geo)), glow = sk.glow[dark ? 1 : 0], h = el ? skyHTML(sk) : '';
+  root.style.setProperty('--glow', glow);
+  if (m && !fullIsOpen()) m.setAttribute('content', blend(dark ? '#06121F' : '#F3F8FC', glow, 0.5)); // a barra de status do Android acompanha
+  if (el && el._h !== h) { el._h = h; el.innerHTML = h; }
+  const hi = $('#tTop .h1'), g = greet();
+  if (hi && hi.innerHTML !== g) hi.innerHTML = g; // o app aberto desde cedo não diz "Bom dia" com a lua no céu
 }
 
 /* ---------- telas ---------- */
@@ -101,7 +114,8 @@ function render(still) {
   bars(view, !still);
   const tw = $('.tide-w, .lv-w', view); // a água do cartão da turma (e do cartão da insígnia, na Jornada) sobe do nível de antes até o de agora
   if (tw) { void tw.offsetWidth; tw.style.transform = 'translateY(' + tw.getAttribute('data-y') + '%)'; }
-  if (tab === 'today') paintDrop();
+  if (tab === 'today') { paintSky(); paintDrop(); holdDrop($('#drop')); }
+  leanSync();
   if (tab === 'friends') { frSig = friendsSig(); resolveInvite(); }
 }
 // sip = o gole que acabou de entrar: { ml, d (a bebida), from (de onde a gota sai na tela; sem ele, cai do alto), cup (qual dos copos rápidos foi tocado) }; false = nada caiu (correção, exclusão, outro aparelho)
@@ -114,17 +128,18 @@ function refreshToday(sip) {
     setTimeout(() => { const n = dropSt ? dropSt.n : 0; paintDrop(); if (n !== totalNow()) slosh($('#drop'), 0.5, 0); }, 0);
     return;
   }
+  // sip.held = a pessoa encheu segurando a gota (1.17.0): a água já subiu, e não há gota para cair
   const alt = drink(sip.d).g === 'o', el = $(alt ? '#drop2' : '#drop'), cup = sip.from ? $$('#tQuick .cup')[sip.cup] : null;
   if (cup) cup.classList.add('go'); // o copo tocado esvazia e enche de novo (o botão é outro: a tela acabou de ser redesenhada)
   setTimeout(() => { // a água sobe quando a gota toca a superfície
     paintDrop();
     if (sip.d === 'sparkling') fizz($('#drop'));
-  }, pour(el, { from: sip.from, ml: sip.ml, alt: alt }));
+  }, sip.held ? 0 : pour(el, { from: sip.from, ml: sip.ml, alt: alt }));
 }
 // Em quanto tempo o cartão de conquista pode entrar depois de um gole: a gota cai e a água sobe quase tudo. O cartão fica em cima da gota, então sem a gota à vista ele entra na hora
 function sipTime(sip) {
   const el = sip && tab === 'today' && !reducedMotion() ? $('#drop') : null, r = el ? el.getBoundingClientRect() : null;
-  return r && r.bottom >= 80 && r.top <= window.innerHeight - 80 ? (sip.from ? 600 : 420) + 650 : 0;
+  return r && r.bottom >= 80 && r.top <= window.innerHeight - 80 ? (sip.held ? 450 : (sip.from ? 600 : 420) + 650) : 0;
 }
 function refreshUI() {
   if (!S.onboarded || ob) return;
@@ -212,12 +227,121 @@ function finishOb() {
   if (S.ui.invite) setTimeout(() => { if (S.onboarded && !ob) go('friends'); }, 1600); // chegou por um convite: leva a pessoa direto aos amigos
 }
 
+/* ---------- a água acompanha o celular (1.17.0) ---------- */
+// Opção de Ajustes, desligada de fábrica e guardada só neste aparelho. O sensor só é lido com a Hoje aberta e à vista: fora disso, nada gasta bateria.
+let leanOff = null, leanSeen = false, leanNow = 0; // leanOff = para de escutar; leanSeen = o sensor já respondeu desde que o app abriu; leanNow = a última inclinação
+function leanSync() {
+  const want = S.ui.tilt === 1 && hasMotion() && tab === 'today' && S.onboarded && !ob && document.visibilityState === 'visible' && !reducedMotion();
+  if (want && leanOff) { leanTo(leanNow); return; } // a tela foi redesenhada: a gota nova já nasce com a água inclinada
+  if (want === !!leanOff) return;
+  leanNow = 0;
+  if (!want) { leanOff(); leanOff = null; leanTo(0); return; }
+  leanOff = onMotion((b, g, turn) => {
+    const a = waterAngle(b, g, turn);
+    leanSeen = true;
+    if (Math.abs(a - leanNow) > 0.4 || (!a && leanNow)) { leanNow = a; leanTo(a); } // o tremor da mão não conta
+  });
+}
+function toggleTilt() {
+  if (S.ui.tilt === 1) { S.ui.tilt = 0; save(); leanSync(); render(true); return; }
+  askMotion().then((ok) => {
+    if (!ok) { toast('O ' + (isIOS() ? 'iPhone' : 'aparelho') + ' não liberou o sensor. Feche o Maré, abra de novo e toque em Permitir quando ele perguntar.'); return; }
+    let off = null;
+    const t = setTimeout(() => { off(); toast('Este aparelho não mostrou o sensor de movimento.'); }, 1500);
+    off = onMotion(() => { // só liga quando o sensor responde de verdade
+      clearTimeout(t); off();
+      S.ui.tilt = 1; save(); haptic('light');
+      if (tab === 'settings') render(true); else leanSync();
+      toast('Pronto: na tela Hoje, a água se inclina com o celular.');
+    });
+  });
+}
+
+/* ---------- segurar a gota para encher (1.17.0) ---------- */
+// Com o dedo parado na gota, a água cai e o nível sobe; ao soltar, o que caiu é registrado, com "Desfazer", como nos copos. Sair da gota com o dedo cancela e a água volta.
+// Um toque curto continua só balançando a água, e se o dedo anda antes de a água cair é a rolagem da tela.
+const HOLD_WAIT = 400; // o mesmo toque longo do Android: menos que isso, um polegar parado na tela viraria água
+let hold = null, heldAt = -1e9; // hold = { x, y, tm (a espera), el, t0, ml (o que vai ser registrado) }
+const holdMl = (ms) => { const raw = poured(ms); return U() === 'oz' ? toMl(2 * Math.round(raw / toMl(2))) : 50 * Math.round(raw / 50); };
+function holdStart(el, x, y) {
+  holdEnd(false);
+  if (!sheetIsOpen()) hold = { x: x, y: y, el: el, on: false, ml: 0, tm: setTimeout(holdPour, HOLD_WAIT) };
+}
+function holdPour() {
+  const h = hold, total = totalNow(), goal = goalNow(), o = dropOpts(total, goal), t0 = performance.now();
+  let hit = -1e9, side = 1;
+  h.on = true;
+  h.tag = $('#holdTag');
+  h.el.classList.add('held');
+  haptic('medium'); jet(h.el, true);
+  (function frame() {
+    if (hold !== h || !document.body.contains(h.el)) return;
+    const t = performance.now(), raw = poured(t - t0), ml = holdMl(t - t0);
+    if (ml !== h.ml) { // a cada 50 ml, um tique; a etiqueta fica no alto porque o dedo tampa o número
+      h.ml = ml; haptic('light');
+      if (h.tag) { h.tag.textContent = '+' + vol(ml); h.tag.classList.add('on'); }
+    }
+    dropTo(h.el, total + raw, goal, Object.assign({}, o, { instant: true, fmt: () => o.fmt(total + ml) }));
+    if (t - hit > 140) { hit = t; side = -side; slosh(h.el, 0.34, side * 1.2); }
+    requestAnimationFrame(frame);
+  })();
+}
+// ok = soltou em cima da gota. Devolve true se a água chegou a cair (o toque não vira um toque comum)
+function holdEnd(ok) {
+  const h = hold;
+  hold = null;
+  if (!h) return false;
+  clearTimeout(h.tm);
+  if (!h.on) return false;
+  heldAt = performance.now();
+  h.el.classList.remove('held');
+  if (h.tag) h.tag.classList.remove('on');
+  jet(h.el, false);
+  if (h.el._st) h.el._st.n = totalNow() + (ok ? h.ml : 0); // o número já está certo: só a água termina de assentar
+  if (ok && h.ml) { S.ui.tip_hold = 1; quickAdd(h.ml, null, null, true); refreshPart('tTips'); } else paintDrop();
+  return true;
+}
+function holdDrop(el) {
+  if (!el) return;
+  const move = (e, p) => {
+    if (!hold) return;
+    const r = el.getBoundingClientRect(), out = p.clientX < r.left - 24 || p.clientX > r.right + 24 || p.clientY < r.top - 24 || p.clientY > r.bottom + 24;
+    if (hold.on ? out : Math.abs(p.clientX - hold.x) > 10 || Math.abs(p.clientY - hold.y) > 10) { holdEnd(false); return; }
+    if (hold.on && e.cancelable) e.preventDefault(); // enchendo, a tela não rola
+  };
+  el.addEventListener('touchstart', (e) => { if (e.touches.length === 1) holdStart(el, e.touches[0].clientX, e.touches[0].clientY); else holdEnd(false); }, { passive: true });
+  el.addEventListener('touchmove', (e) => { move(e, e.touches[0]); }, { passive: false });
+  el.addEventListener('touchend', (e) => { if (holdEnd(true) && e.cancelable) e.preventDefault(); });
+  el.addEventListener('touchcancel', () => { holdEnd(false); });
+  el.addEventListener('mousedown', (e) => { if (!e.button) holdStart(el, e.clientX, e.clientY); }); // no computador, com o mouse
+  el.addEventListener('mousemove', (e) => { move(e, e); });
+  el.addEventListener('mouseleave', () => { holdEnd(false); });
+  el.addEventListener('mouseup', () => { holdEnd(true); });
+  el.addEventListener('contextmenu', (e) => { e.preventDefault(); }); // o toque longo do Android não abre menu
+}
+
+/* ---------- a retrospectiva do ano (1.17.0) ---------- */
+// As contas são do recap.js; a tela (recap-view.js) só é carregada aqui, quando a pessoa abre. Abrir já dispensa o convite da Hoje; na Jornada ela continua até o fim de janeiro.
+function showRecap() {
+  const y = recapYear(today()), r = y ? recap(S, y, today()) : null;
+  if (!r) return;
+  import('./recap-view.js').then((m) => {
+    if (fullIsOpen() || sheetIsOpen()) return;
+    m.openRecap(r, { name: firstName(), closed: () => { S.ui['tip_rc' + y] = 1; save(); refreshPart('tTips'); paintSky(); }, share: shareRecap });
+  }, () => { toast('Não consegui abrir agora. Tente de novo com internet.'); });
+}
+function shareRecap(blob, r) {
+  const t = 'Meu ' + r.year + ' em água: ' + big(r.ml) + ' em ' + plural(r.days, 'dia', 'dias') + (r.met ? ', com ' + plural(r.met, 'dia', 'dias') + ' na meta' : '') + '. 💧';
+  if (!blob) { share(t, location.href.split(/[?#]/)[0]).then((x) => { if (x === 'copied') toast('Texto copiado ✓'); }); return; }
+  saveFile('mare-' + r.year + '.png', blob, 'image/png').then((x) => { if (x === 'download') toast('Imagem salva ✓'); });
+}
+
 /* ---------- registros ---------- */
-function quickAdd(ml, did, cup) {
+function quickAdd(ml, did, cup, held) {
   const k = today(), d = drink(did || S.last), before = snap(), e = { id: uid(), t: Date.now(), ml: Math.round(ml), d: d.id }, g = cup ? $('svg', cup) : null, r = g ? g.getBoundingClientRect() : null;
   ensureDay(k).entries.push(e);
   touch(k); save(); haptic('light');
-  afterChange([k], before, { ml: e.ml, d: d.id, from: r ? { x: r.left + r.width / 2, y: r.top + r.height * 0.4 } : null, cup: r ? $$('.cup', cup.parentNode).indexOf(cup) : -1 });
+  afterChange([k], before, { ml: e.ml, d: d.id, from: r ? { x: r.left + r.width / 2, y: r.top + r.height * 0.4 } : null, cup: r ? $$('.cup', cup.parentNode).indexOf(cup) : -1, held: !!held });
   // Outros líquidos: "à parte" por padrão. Com "Somar na meta" ligado, avisa quanto entrou (o limite é metade da meta).
   const gain = totalNow() - before.total;
   const note = !mixOn() ? ' · à parte' : gain >= e.ml ? ' · soma na meta'
@@ -363,7 +487,7 @@ function planUnlock(ms) { clearTimeout(unlockT); unlockT = setTimeout(showUnlock
 function showUnlock() {
   const q = S.ui.unseenIns;
   if (!S.onboarded || ob || !Array.isArray(q) || !q.length) return;
-  if (sheetIsOpen() || typing() || popBusy() || document.visibilityState !== 'visible') { planUnlock(1500); return; }
+  if (sheetIsOpen() || fullIsOpen() || typing() || popBusy() || document.visibilityState !== 'visible') { planUnlock(1500); return; }
   const id = q[0];
   if (!insigniaById(id) || !S.insignias[id]) { q.shift(); save(); planUnlock(200); return; }
   unlockId = id;
@@ -506,7 +630,7 @@ function toggleOpt(key) {
 // Toque numa notificação com o Maré já aberto: o Service Worker manda abrir a aba (sem recarregar nada)
 function onSWMessage(m) {
   if (m.type === 'inbox') pullInbox();
-  else if (m.type === 'go' && S.onboarded && !ob) { if (sheetIsOpen()) closeSheet(); go(String(m.tab)); }
+  else if (m.type === 'go' && S.onboarded && !ob) { if (fullIsOpen()) closeFull(); if (sheetIsOpen()) closeSheet(); go(String(m.tab)); }
 }
 /* ---------- atualização automática (1.5.1) ---------- */
 // O worker novo já assumiu e esta tela ficou com o código velho (platform.js avisa): ela recarrega sozinha assim que estiver tranquila.
@@ -515,7 +639,7 @@ function onSWMessage(m) {
 // (6 s com o app à vista), a faixa "Nova versão disponível" aparece como plano B (um toque recarrega); a tela segue tentando a cada 1,5 s.
 let staleT = 0, staleN = 0;
 const typingAny = () => { const a = document.activeElement; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable === true); };
-const calm = () => S.onboarded && !ob && !sheetIsOpen() && !popBusy() && !typingAny() && !$('#toast.show') && document.visibilityState === 'visible';
+const calm = () => S.onboarded && !ob && !sheetIsOpen() && !fullIsOpen() && !hold && !popBusy() && !typingAny() && !$('#toast.show') && document.visibilityState === 'visible';
 function onStale() {
   clearTimeout(staleT);
   if (!autoReloadOk(APP_VERSION)) { showBanner('Nova versão disponível', 'Atualizar', 'update'); return; } // já recarregou sozinha e a versão não mudou: fica só o botão
@@ -1623,7 +1747,12 @@ const A = {
   update: () => applyUpdate(),
   tab: (el, d) => go(d.tab),
   add: (el, d) => quickAdd(+d.ml, null, el),
-  drop: (el, d, ev) => { const r = el.getBoundingClientRect(); slosh(el, 1.1, ((ev.clientX || r.left) - r.left) / r.width < 0.5 ? -13 : 13); haptic('light'); }, // tocar na gota faz a água balançar para o lado do toque
+  drop: (el, d, ev) => {
+    if (performance.now() - heldAt < 500) return; // o fim de "segurar para encher", e não um toque
+    if (S.ui.tilt === 1 && !leanSeen && hasMotion()) askMotion().then((ok) => { if (ok && leanOff) { leanOff(); leanOff = null; leanSync(); } }); // o iPhone esquece a permissão quando o app fecha: ele pergunta de novo aqui, num toque
+    const r = el.getBoundingClientRect();
+    slosh(el, 1.1, ((ev.clientX || r.left) - r.left) / r.width < 0.5 ? -13 : 13); haptic('light'); // tocar na gota faz a água balançar para o lado do toque
+  },
   // água comum ou com gás nos copos rápidos
   'set-water': (el, d) => { const w = drink(d.v); if (w.g !== 'w') return; S.last = w.id; save(); refreshPart('tQuick'); haptic('light'); },
   // segunda gota: painel dos outros líquidos (escolhe a bebida e toca no volume)
@@ -1677,6 +1806,9 @@ const A = {
     if (i) i.value = fromMl(S.goal.manual);
     goalChanged(); haptic('light');
   },
+  tilt: () => toggleTilt(),
+  'rc-open': () => showRecap(),
+  poke: (el) => { hop($('.bdg', el)); haptic('light'); }, // o mascote grande reage ao toque
   theme: (el, d) => { S.profile.theme = d.v; save(); applyTheme(); render(true); },
   unit: (el, d) => { S.profile.unit = d.v; save(); syncMeta(); render(true); },
   'test-notif': () => testNotif(),
@@ -1828,7 +1960,7 @@ function checkDay() {
   return true;
 }
 function onResume() {
-  pullInbox();
+  pullInbox(); paintSky();
   clearBadge(); // um push de uma versão antiga do servidor ou do app pode ter acendido o selo com o app fechado
   if (!S.onboarded || ob) return;
   if (!checkDay()) {
@@ -1886,11 +2018,14 @@ function boot() {
   }
   clearBadge(); // o selo do ícone saiu na 1.2.0 (era a conta de copos que faltam): quem veio de uma versão antiga ainda pode ter um número parado lá
   startCloud();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') onResume(); else socFlush(); });
+  document.addEventListener('visibilitychange', () => { leanSync(); if (document.visibilityState === 'visible') onResume(); else { holdEnd(false); socFlush(); } });
+  onMedia('(prefers-reduced-motion: reduce)', leanSync);
   window.addEventListener('pageshow', (e) => { if (e.persisted) onResume(); });
   window.addEventListener('online', retryCloudIfDown);
   setInterval(() => { // o ritmo muda com o relógio, mesmo sem novos registros
-    if (document.visibilityState === 'visible' && S.onboarded && !ob && !checkDay() && tab === 'today') refreshPart('tMeta');
+    if (document.visibilityState !== 'visible') return;
+    paintSky();
+    if (S.onboarded && !ob && !checkDay() && tab === 'today') refreshPart('tMeta');
   }, 60000);
 }
 boot();

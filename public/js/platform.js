@@ -50,6 +50,23 @@ export function haptic(kind) {
   } catch (e) {}
 }
 
+/* ---------- sensor de movimento (1.17.0) ---------- */
+// A posição do celular, para a água da gota se inclinar junto. O Android não pergunta nada; o iPhone (iOS 13 em diante) pergunta, só atende a um pedido feito dentro de um toque
+// e pode perguntar de novo quando o app é reaberto. No computador (sem tela de toque) a opção nem aparece.
+export const hasMotion = () => !!window.DeviceOrientationEvent && !!window.matchMedia && matchMedia('(any-pointer: coarse)').matches;
+export function askMotion() { // promessa: true = liberado
+  const E = window.DeviceOrientationEvent;
+  if (!E || !E.requestPermission) return Promise.resolve(!!E);
+  try { return E.requestPermission().then((r) => r === 'granted', () => false); } catch (e) { return Promise.resolve(false); }
+}
+const turned = () => (window.screen && screen.orientation && isFinite(screen.orientation.angle) ? screen.orientation.angle : +window.orientation || 0);
+// Chama fn(beta, gamma, giro da tela), em graus, a cada leitura, e devolve a função que para de escutar. Sem sensor, o navegador manda uma leitura vazia: ela não conta.
+export function onMotion(fn) {
+  const h = (e) => { if (e.beta != null && e.gamma != null) fn(+e.beta, +e.gamma, turned()); };
+  window.addEventListener('deviceorientation', h);
+  return () => { window.removeEventListener('deviceorientation', h); };
+}
+
 /* ---------- service worker e atualizações ---------- */
 // Desde a 1.5.1 o app se atualiza sozinho (veja sw.js): o worker novo assume por conta própria e avisa as telas abertas. Aqui ficam o registro,
 // a procura por versão nova e a conversa com o worker; QUANDO recarregar é decisão do app.js (onStale), que espera um momento tranquilo.

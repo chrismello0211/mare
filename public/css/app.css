@@ -26,6 +26,9 @@
   --r: 20px;
   /* medalhão das insígnias: fundo em três tons, anel e cor da silhueta (bloqueada) */
   --bd0: #FFFFFF; --bd1: #CDEBFF; --bd2: #8FCDF5; --ring: #FFFFFF; --sil: #B3C7DC;
+  /* o céu: o sol (alto e perto do horizonte), a lua (disco, parte iluminada, manchas) e as estrelas */
+  --sun: #FFE19C; --sunh: rgba(255,212,115,.4); --sunh0: rgba(255,212,115,0); --sunl: #FFCBA6; --sunlh: rgba(255,165,112,.36); --sunl0: rgba(255,165,112,0);
+  --mnd: rgba(120,138,206,.16); --mnl: #AEBBEA; --mnm: rgba(110,128,200,.35); --star: rgba(120,138,206,.6);
   color-scheme: light;
 }
 [data-theme="dark"] {
@@ -46,6 +49,8 @@
   --shadow2: 0 16px 48px rgba(0,0,0,.55);
   --tab: rgba(9,24,40,.9);
   --bd0: #2F75A8; --bd1: #1D5283; --bd2: #133C63; --ring: rgba(255,255,255,.18); --sil: #38557A;
+  --sun: #D8B56C; --sunh: rgba(225,180,95,.26); --sunh0: rgba(225,180,95,0); --sunl: #C98660; --sunlh: rgba(220,125,80,.3); --sunl0: rgba(220,125,80,0);
+  --mnd: rgba(234,244,255,.07); --mnl: #E9E6D2; --mnm: rgba(140,140,150,.28); --star: rgba(234,244,255,.75);
   color-scheme: dark;
 }
 
@@ -146,7 +151,21 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
 .ico-share { display: inline-block; width: 17px; height: 17px; vertical-align: -3px; color: var(--primary); }
 
 /* ---------- gota (hero) ---------- */
-.hero { display: flex; flex-direction: column; align-items: center; padding: 8px 0 16px; }
+.hero { position: relative; display: flex; flex-direction: column; align-items: center; padding: 8px 0 16px; }
+/* o céu atrás da gota (1.17.0): o sol de dia; a lua e as estrelas à noite. Parado e bem de leve: o lugar vem do app.js, e a cor do alto da tela é a --glow */
+.sky { position: absolute; z-index: -1; top: -70px; right: -16px; left: -16px; height: 250px; overflow: hidden; pointer-events: none; }
+@media (min-width: 660px) { .sky { overflow: visible; } } /* na tela larga sobra espaço dos lados: o brilho do sol baixo não precisa ser cortado */
+.sky i, .sky div, .moon { position: absolute; display: block; }
+.sky div { top: 0; right: 0; bottom: 0; left: 0; }
+.sun { width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: var(--sun); }
+.sun::before { content: ""; position: absolute; top: -40px; right: -40px; bottom: -40px; left: -40px; border-radius: 50%; background: radial-gradient(closest-side, var(--sunh), var(--sunh0)); }
+.sun.low { background: var(--sunl); }
+.sun.low::before { background: radial-gradient(closest-side, var(--sunlh), var(--sunl0)); }
+.moon { width: 44px; height: 44px; margin: -22px 0 0 -22px; overflow: visible; }
+.mn-d { fill: var(--mnd); }
+.mn-l { fill: var(--mnl); }
+.mn-m { fill: var(--mnm); }
+.stars i { border-radius: 50%; background: var(--star); }
 .drop-wrap { position: relative; width: 200px; height: 240px; transform-origin: 50% 90%; }
 .drop-wrap svg { width: 100%; height: 100%; overflow: visible; font-family: inherit; }
 .drop-wrap::after {
@@ -154,8 +173,28 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
   background: radial-gradient(closest-side, rgba(26,111,224,.25), rgba(26,111,224,0));
 }
 .drop-wrap.nudge { animation: wiggle .9s ease-in-out; }
-#drop { cursor: pointer; transition: transform .25s cubic-bezier(.3,1.8,.5,1); } /* tocar na gota faz a água balançar (sem o cursor, o iOS não entrega o toque) */
+#drop { /* tocar na gota faz a água balançar (sem o cursor, o iOS não entrega o toque); segurar enche (1.17.0): sem seleção de texto nem menu no toque longo */
+  cursor: pointer; transition: transform .25s cubic-bezier(.3,1.8,.5,1);
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
 #drop:active { transform: scale(.96); }
+#drop.held { transform: scale(1.03); }
+/* quanto já caiu: uma etiqueta ao lado da ponta da gota, onde o dedo não tampa */
+.h-tag {
+  position: absolute; top: 14px; right: 50%; margin-right: 30px; padding: 7px 13px; border-radius: 99px; background: var(--primary); color: #fff; font-size: 19px; font-weight: 800; white-space: nowrap;
+  box-shadow: var(--shadow); opacity: 0; transform: translateY(8px) scale(.8); transform-origin: 100% 100%; transition: opacity .18s, transform .22s cubic-bezier(.3,1.6,.5,1); pointer-events: none;
+}
+.h-tag.on { opacity: 1; transform: none; }
+/* o fio de água de quem segura a gota: .jet cai do alto por trás do texto, e .jt é a continuação dele dentro da gota */
+.jet { position: absolute; z-index: -1; top: -150px; left: 50%; width: 7px; height: 166px; margin-left: -3.5px; border-radius: 4px; background: var(--water1); opacity: 0; transform: scaleY(0); transform-origin: 50% 0; }
+.jt { opacity: 0; transform: translateY(-240px); }
+.jt rect { fill: var(--water1); }
+.jt path { fill: none; stroke: rgba(255,255,255,.65); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 16 26; }
+.jet-on .jet, .jet-on .jt { opacity: 1; transform: none; transition: transform .16s cubic-bezier(.5,0,1,.7); }
+.jet-on .jt { transition-delay: .13s; }
+.jet-on .jt path { animation: jet .3s linear infinite; }
+.jet-off .jet { opacity: 1; transform: translateY(166px); transition: transform .14s linear; } /* o rabo do fio cai depois que o dedo solta, por trás da gota */
+.jet-off .jt { opacity: 1; transform: translateY(240px); transition: transform .18s linear .12s; }
 /* água com gás: as bolhas (.fz) só aparecem por um instante depois do gole */
 .fz circle { fill: rgba(255,255,255,.75); opacity: 0; }
 .fizz .fz circle { animation: fz 1.2s ease-in infinite; }
@@ -494,6 +533,11 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
 .ey { transform-box: fill-box; transform-origin: 50% 50%; }
 .bdg.float .ey, .unlock .bdg .ey { animation: blink 9s linear 1.3s infinite; } /* uma piscada, uma pausa e uma piscada dupla */
 .bdg.float .bb { animation: bbUp 4.2s ease-in-out infinite; }
+/* e, tocado, dá um pulinho (1.17.0): é o desenho que pula, dentro do medalhão */
+.lv-b, .pk { cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.pk { display: inline-block; line-height: 0; }
+.cr { transform-box: fill-box; transform-origin: 50% 92%; }
+.hop .cr { animation: hop .85s cubic-bezier(.3,.6,.4,1); }
 /* bloqueada: o fundo perde o brilho e o bichinho vira uma silhueta */
 .bdg.lock { background: var(--bd2); background: radial-gradient(circle at 34% 26%, var(--bd1), var(--bd2)); opacity: .92; }
 .bdg.lock .cr [fill]:not([fill="none"]) { fill: var(--sil); }
@@ -833,6 +877,7 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
 @keyframes cupTip { 0%, 100% { transform: none; } 30% { transform: translateY(-3px) rotate(-10deg); } 65% { transform: rotate(4deg); } }
 @keyframes cupPour { 0%, 100% { transform: scaleY(1); } 28%, 42% { transform: scaleY(.03); } }
 @keyframes fz { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: .9; } 85% { opacity: .9; } 100% { opacity: 0; transform: translateY(-62px); } }
+@keyframes jet { to { stroke-dashoffset: -42; } }
 @keyframes blink { 0%, 1.8%, 52%, 53.8%, 54.6%, 56.4%, 100% { transform: none; } .9%, 52.9%, 55.5% { transform: scaleY(.08); } }
 @keyframes bbUp { 0%, 100% { transform: translateY(2px); } 50% { transform: translateY(-5px); } }
 @keyframes bubUp { 0% { opacity: 0; transform: translateY(0); } 12% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-300px) scale(1.25); } }
@@ -1069,7 +1114,200 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
 .pod.seen .r1 { animation-delay: .18s; }
 @keyframes ringIn { from { stroke-dasharray: 0 400; } }
 @keyframes podIn { from { opacity: 0; transform: translateY(34px); } to { opacity: 1; transform: none; } }
+/* ---------- a retrospectiva do ano (1.17.0) ---------- */
+/* o convite na Hoje: um cartão com água, como o da turma; e a linha na Jornada */
+.rc-card {
+  position: relative; overflow: hidden; margin-bottom: 14px; padding: 18px 18px 18px; border-radius: 22px; color: #fff;
+  background: #0A3A82; background: linear-gradient(160deg, #1B74DA, #0A3A82); box-shadow: 0 12px 26px rgba(10,58,130,.3);
+}
+.rc-card > * { position: relative; }
+.rc-card > .tide-w { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.rc-card .tw { height: 220%; }
+.rc-k { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
+.rc-ct { margin-top: 4px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+.rc-cs { margin: 4px 0 14px; font-size: 14px; opacity: .92; }
+.rc-card .btn { background: #fff; color: #0A3A82; box-shadow: none; }
+.rc-card > .tip-x { position: absolute; top: 0; right: 0; margin: 0; padding: 14px 16px; color: rgba(255,255,255,.8); }
+.rc-row { display: flex; align-items: center; width: 100%; min-height: 64px; margin-bottom: 14px; padding: 12px 16px; border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }
+.rc-row .em { margin-right: 12px; font-size: 26px; line-height: 1; }
+.rc-row span:nth-child(2) { flex: 1; min-width: 0; }
+.rc-row b { display: block; font-size: 15px; }
+.rc-row small { display: block; font-size: 13px; color: var(--muted); }
+
+/* a tela cheia: um filme vertical (.rc-strip), com uma tela por parada, que desce até o recife */
+.rc {
+  --bd0: #FFFFFF; --bd1: #CDEBFF; --bd2: #8FCDF5; --ring: #FFFFFF; /* o mar é o mesmo nos dois temas, e os medalhões também */
+  position: fixed; z-index: 48; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; background: #041B45; color: #fff; opacity: 0; transition: opacity .35s; -webkit-user-select: none; user-select: none; }
+.rc.open { opacity: 1; }
+.rc-defs { position: absolute; width: 0; height: 0; }
+.rc-z { position: absolute; z-index: 1; top: 0; bottom: 0; }
+.rc-z.p { left: 0; width: 30%; }
+.rc-z.n { right: 0; width: 70%; }
+.rc-z:focus-visible { outline-offset: -6px; }
+.rc-strip { position: absolute; z-index: 2; top: 0; right: 0; left: 0; pointer-events: none; background: linear-gradient(#CBE9FF, #8ED0FF 11%); transition: transform 1s cubic-bezier(.55,0,.2,1); }
+.rc-strip button { pointer-events: auto; }
+.rc-sun { position: absolute; top: 1.6%; right: 12%; width: 54px; height: 54px; border-radius: 50%; background: #FFE9B5; box-shadow: 0 0 0 16px rgba(255,233,181,.35), 0 0 0 38px rgba(255,233,181,.2); }
+.rc-sea { position: absolute; right: 0; bottom: 0; left: 0; overflow: hidden; background: linear-gradient(#3D9DF0, #1B74D6 4%, #125DBE 12%, #0E4BA0 28%, #0A3A82 48%, #072A62 72%, #04204F); }
+.rc-w { position: absolute; left: 0; width: 200%; height: 60px; margin-top: -38px; animation: drift 7s linear infinite; }
+.rc-w path { fill: #3D9DF0; }
+.rc-w.b { margin-top: -50px; opacity: .5; animation-duration: 11s; animation-direction: reverse; }
+.rc-me { position: absolute; left: 50%; margin: -112px 0 0 -64px; line-height: 0; }
+.rc-ray { position: absolute; top: 0; left: 8%; width: 26%; height: 34%; background: linear-gradient(rgba(255,255,255,.2), rgba(255,255,255,0)); transform: skewX(-16deg); }
+.rc-ray.b { left: 52%; width: 14%; height: 28%; transform: skewX(12deg); }
+.rc-f { position: absolute; width: 150px; height: 150px; opacity: .16; }
+.rc-f.a { top: 31%; right: -20px; } /* na divisa entre duas paradas: metade em cada uma */
+.rc-f.b { top: 47.6%; left: -30px; transform: scaleX(-1); }
+.rc-f.c { top: 63.6%; right: -26px; width: 190px; height: 190px; opacity: .13; }
+.rc-sand { position: absolute; right: -10%; bottom: 0; left: -10%; height: 2.6%; border-radius: 50% 50% 0 0; background: #A98B5D; background: linear-gradient(#C9A871, #8E7146); }
+.rc-s { position: absolute; right: 0; left: 0; display: flex; align-items: center; justify-content: center; padding: 74px 26px 34px; text-align: center; }
+.rc-in { position: relative; width: 100%; max-width: 440px; opacity: 0; transform: translateY(18px); transition: opacity .5s, transform .6s cubic-bezier(.2,.8,.2,1); }
+.rc-s.on .rc-in { opacity: 1; transform: none; transition-delay: .3s; }
+.rc h2 { font-size: 21px; font-weight: 700; line-height: 1.25; }
+.rc-in p { font-size: 17px; font-weight: 600; line-height: 1.4; text-wrap: balance; }
+.rc-in .rc-note { margin-top: 20px; font-size: 16px; }
+.rc-n { display: block; margin: 4px 0 2px; font-size: 76px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+.rc .btn { min-height: 54px; box-shadow: none; }
+.rc-go { padding: 0 34px; background: #fff; color: #0A3A82; }
+.rc .rc-up { background: rgba(255,255,255,.16); color: #fff; }
+/* a capa: o título no céu e o convite já dentro da água */
+.rc-s.s0 { align-items: stretch; color: #0B2545; }
+.s0 .rc-in { height: 100%; }
+.rc .rc-t { margin-top: 5vh; font-size: 46px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+.s0 .rc-c { position: absolute; right: 0; bottom: 92px; left: 0; color: #fff; }
+.s0 .btn { position: absolute; bottom: 16px; left: 50%; width: 200px; margin-left: -100px; }
+/* os galões, o ano em quadradinhos, os recordes e as conquistas */
+.rc-j { display: flex; flex-wrap: wrap; justify-content: center; max-width: 330px; margin: 22px auto 0; }
+.rc-j svg { width: 36px; height: 50px; margin: 0 4px 8px; }
+.rc-j.m svg { width: 27px; height: 38px; margin: 0 3px 6px; }
+.rc-j.s svg { width: 19px; height: 27px; margin: 0 2px 5px; }
+.rc-j path { fill: rgba(255,255,255,.08); stroke: rgba(255,255,255,.85); stroke-width: 1.2; }
+.jw { fill: #8BE3FF; transform: translateY(24px); transition: transform .6s cubic-bezier(.2,.8,.2,1); }
+.on .jw { transform: none; }
+.rc-g { display: flex; justify-content: center; margin: 24px auto 0; }
+.rc-g + .rc-g { margin-top: 12px; }
+.rc-g div { flex: 1; max-width: 22px; min-width: 0; margin: 0 1px; opacity: 0; transform: translateY(8px); transition: opacity .4s, transform .4s; }
+.on .rc-g div { opacity: 1; transform: none; }
+.rc-g i { display: block; height: 0; margin-bottom: 2px; padding-bottom: 100%; border-radius: 22%; background: rgba(255,255,255,.12); }
+.rc-g .x { background: none; }
+.rc-g .l1 { background: rgba(139,227,255,.32); }
+.rc-g .l2 { background: rgba(139,227,255,.6); }
+.rc-g .l3 { background: #8BE3FF; }
+.rc-r { margin-top: 18px; }
+.rc-r li, .rc-m li { opacity: 0; transform: translateY(14px); transition: opacity .45s, transform .5s cubic-bezier(.2,.8,.2,1); }
+.on .rc-r li, .on .rc-m li { opacity: 1; transform: none; }
+.rc-r li { margin-bottom: 10px; padding: 14px 18px 15px; border-radius: 20px; background: rgba(255,255,255,.11); }
+.rc-r small { display: block; font-size: 14px; font-weight: 600; opacity: .85; }
+.rc-r b { display: block; font-size: 32px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.rc-r span { font-size: 15px; font-weight: 600; }
+.rc-m { display: flex; flex-wrap: wrap; justify-content: center; margin: 14px -5px 0; }
+.rc-m li { width: 46%; margin: 0 5px 10px; padding: 14px 6px 15px; border-radius: 20px; background: rgba(255,255,255,.11); }
+.rc-m .rc-n { font-size: 42px; }
+.rc-m span { font-size: 14px; font-weight: 600; }
+/* o recife */
+.rc-reef { display: flex; flex-wrap: wrap; justify-content: center; margin: 20px auto 0; }
+.rc-reef span { display: inline-block; margin: 0 5px 12px; font-size: 80px; line-height: 0; opacity: 0; transform: scale(.4); transition: opacity .3s, transform .5s cubic-bezier(.2,1.6,.4,1); }
+.rc-reef .bdg { margin: 0; font-size: 80px; opacity: 1; transform: none; }
+.rc-reef.m span, .rc-reef.m .bdg { font-size: 64px; }
+.rc-reef.s span, .rc-reef.s .bdg { font-size: 52px; }
+.on .rc-reef span { opacity: 1; transform: none; }
+.rc-in .rc-bye { margin: 10px 0 18px; font-size: 22px; font-weight: 800; }
+.s5 .btns { max-width: 300px; margin-right: auto; margin-left: auto; }
+/* bolhas que sobem de vez em quando, uma por canto */
+.rc-b { position: absolute; bottom: 8%; width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.3); opacity: 0; }
+.on .rc-b { animation: bubUp 7s ease-in infinite; }
+.rc-b.m { width: 6px; height: 6px; animation-duration: 5.4s; animation-delay: 1.6s; }
+.rc-b.s { width: 7px; height: 7px; animation-duration: 6.1s; animation-delay: .7s; }
+.rc-b.l { width: 11px; height: 11px; animation-duration: 8s; animation-delay: 2.8s; }
+.on .rc-b.m { animation-duration: 5.4s; animation-delay: 1.6s; }
+.on .rc-b.s { animation-duration: 6.1s; animation-delay: .7s; }
+.on .rc-b.l { animation-duration: 8s; animation-delay: 2.8s; }
+/* o alto: em que parada a pessoa está, e o fechar */
+.rc-top { position: absolute; z-index: 3; top: 0; right: 0; left: 0; display: flex; align-items: center; max-width: 620px; margin: 0 auto; padding: 10px 6px 0 16px; padding-top: calc(10px + env(safe-area-inset-top)); pointer-events: none; }
+.rc-p { flex: 1; display: flex; }
+.rc-p i { flex: 1; height: 4px; margin-right: 5px; border-radius: 2px; background: rgba(11,37,69,.18); transition: background .4s; }
+.rc-p .on { background: #0B2545; }
+.deep .rc-p i { background: rgba(255,255,255,.28); }
+.deep .rc-p .on { background: #fff; }
+.rc-x { position: relative; width: 48px; height: 48px; pointer-events: auto; color: #0B2545; transition: color .4s; }
+.deep .rc-x { color: #fff; }
+.rc-x::before, .rc-x::after { content: ""; position: absolute; top: 23px; left: 14px; width: 20px; height: 2.6px; border-radius: 2px; background: currentColor; transform: rotate(45deg); }
+.rc-x::after { transform: rotate(-45deg); }
+@media (max-height: 640px), (max-width: 330px) { /* celular pequeno */
+  .rc-s { padding: 62px 20px 22px; }
+  .rc-n { font-size: 58px; }
+  .rc h2 { font-size: 19px; }
+  .rc-in p, .rc-in .rc-note { font-size: 15px; }
+  .rc-in .rc-note { margin-top: 14px; }
+  .rc .rc-t { margin-top: 2vh; font-size: 36px; }
+  .rc-j { margin-top: 14px; }
+  .rc-g { max-width: 270px; margin-top: 16px; }
+  .rc-r { margin-top: 12px; }
+  .rc-r li { margin-bottom: 8px; padding: 9px 14px 10px; }
+  .rc-r b { font-size: 25px; }
+  .rc-m li { padding: 10px 4px 11px; }
+  .rc-m .rc-n { font-size: 32px; }
+  .rc-reef { margin-top: 12px; }
+  .rc-reef span, .rc-reef .bdg { font-size: 62px; }
+  .rc-reef.m span, .rc-reef.m .bdg { font-size: 50px; }
+  .rc-reef.s span, .rc-reef.s .bdg { font-size: 42px; }
+  .rc-in .rc-bye { margin: 4px 0 12px; font-size: 19px; }
+}
+@media (max-height: 460px) { /* celular deitado: tudo numa faixa baixa */
+  .rc-s { padding: 48px 20px 10px; }
+  .rc-in { max-width: 620px; }
+  .rc h2 { font-size: 17px; }
+  .rc-n { margin: 0; font-size: 44px; }
+  .rc-in p, .rc-in .rc-note { font-size: 14px; }
+  .rc-in .rc-note { margin-top: 8px; }
+  .rc .rc-t { margin: 0 0 0 -56%; font-size: 30px; }
+  .rc-me { margin: -92px 0 0 -52px; }
+  .rc-me .bdg { font-size: 104px !important; }
+  .s0 .rc-c { bottom: 64px; }
+  .s0 .btn { bottom: 6px; }
+  .rc .btn { min-height: 46px; }
+  .rc-j { max-width: 520px; margin-top: 8px; }
+  .rc-j svg, .rc-j.m svg { width: 24px; height: 34px; margin: 0 3px 4px; }
+  .rc-j.s svg { width: 14px; height: 20px; margin: 0 2px 3px; }
+  .rc-g { max-width: 150px; margin-top: 8px; }
+  .rc-g div { max-width: 12px; } /* poucas semanas também cabem: sem isto, os quadradinhos cresceriam para cima e para baixo */
+  .rc-g + .rc-g { margin-top: 6px; }
+  .rc-r, .rc-m { display: flex; flex-wrap: nowrap; margin: 10px -5px 0; }
+  .rc-r li, .rc-m li { flex: 1; width: auto; margin: 0 5px; padding: 10px 6px 12px; }
+  .rc-r b { font-size: 21px; }
+  .rc-r small, .rc-r span, .rc-m span { font-size: 13px; }
+  .rc-reef { margin-top: 6px; }
+  .rc-reef span, .rc-reef .bdg { font-size: 52px; }
+  .rc-reef.m span, .rc-reef.m .bdg { font-size: 44px; }
+  .rc-reef.s span, .rc-reef.s .bdg { margin-bottom: 2px; font-size: 36px; }
+  .rc-in .rc-bye { margin: 0 0 6px; font-size: 17px; }
+  .s5 .btns { display: flex; max-width: 380px; margin-top: 0; }
+  .s5 .btns .btn + .btn { margin: 0 0 0 10px; }
+}
+@media (min-width: 700px) and (min-height: 700px) { /* tablet e computador: a mesma cena, maior */
+  .rc-in { max-width: 600px; }
+  .rc h2 { font-size: 28px; }
+  .rc-in p { font-size: 21px; }
+  .rc-in .rc-note { margin-top: 28px; font-size: 20px; }
+  .rc-n { font-size: 116px; }
+  .rc .rc-t { font-size: 72px; }
+  .rc-j { max-width: 500px; }
+  .rc-j svg { width: 52px; height: 73px; margin: 0 6px 12px; }
+  .rc-j.m svg { width: 40px; height: 56px; }
+  .rc-j.s svg { width: 28px; height: 39px; }
+  .rc-g div { max-width: 34px; margin: 0 1.5px; }
+  .rc-r b { font-size: 40px; }
+  .rc-r small, .rc-r span, .rc-m span { font-size: 18px; }
+  .rc-m .rc-n { font-size: 60px; }
+  .rc-reef span, .rc-reef .bdg { font-size: 116px; }
+  .rc-reef.m span, .rc-reef.m .bdg { font-size: 96px; }
+  .rc-reef.s span, .rc-reef.s .bdg { font-size: 80px; }
+  .rc-in .rc-bye { font-size: 30px; }
+}
 /* o aceno que sobe */
+.fx-bub { position: absolute; }
+.fx-bub i { position: absolute; border-radius: 50%; background: rgba(140,205,255,.55); border: 1px solid rgba(255,255,255,.7); opacity: 0; animation: bubOut 1s ease-out both; }
+@keyframes bubOut { 0% { opacity: 0; transform: translateY(10px) scale(.4); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-96px) scale(1.15); } }
+@keyframes hop { 0%, 100% { transform: none; } 18% { transform: scale(1.1, .85); } 44% { transform: translateY(-17px) scale(.94, 1.08) rotate(-7deg); } 68% { transform: scale(1.08, .89); } 84% { transform: translateY(-4px) scale(.99, 1.02); } }
 .fx-emoji { position: absolute; margin: -14px 0 0 -14px; font-size: 28px; line-height: 1; animation: emojiUp .95s cubic-bezier(.2,.8,.3,1) forwards; }
 @keyframes emojiUp {
   0% { opacity: 0; transform: translateY(0) scale(.5); }
@@ -1080,6 +1318,7 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
 /* ---------- telas pequenas, baixas e grandes ---------- */
 @media (max-width: 359px) {
   .wrap { padding-left: 12px; padding-right: 12px; padding-left: calc(12px + env(safe-area-inset-left)); padding-right: calc(12px + env(safe-area-inset-right)); }
+  .sky { right: -12px; left: -12px; } /* a margem da tela aqui é menor: o céu vai só até a borda */
   .h1 { font-size: 23px; }
   .card { padding: 14px; }
   .cups { grid-gap: 6px; gap: 6px; }
@@ -1146,6 +1385,7 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
   .drop2 .drop-wrap { width: 50px; height: 60px; }
   .d2-cap { font-size: 10px; }
 }
+@media (max-width: 310px) { .h-tag { padding: 6px 10px; font-size: 16px; } } /* "+1.000 ml" ao lado da ponta da gota, numa tela de 280 px */
 @media (max-width: 299px) {
   .quick-top .sg-e { display: none; } /* tela de 280 px: sem o emoji, "Com gás" cabe numa linha só */
   /* ranking em 280 px: o número e a meta descem para baixo do nome (senão o nome some); o aceno continua à direita */
@@ -1157,4 +1397,5 @@ body.no-tabs .toast { bottom: 20px; bottom: calc(20px + env(safe-area-inset-bott
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .rc * { transition-delay: 0s !important; } /* na retrospectiva, nada chega em fila: a parada aparece pronta */
 }

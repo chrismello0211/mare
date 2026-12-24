@@ -1,6 +1,6 @@
 // Maré — testes da matemática do movimento (1.16.0): o voo da gota, a superfície da água e a gotinha da aba Hoje. O que aparece na tela está em tests/e2e-motion.spec.js.
 import { describe, it, expect } from 'vitest';
-import { flight, ripple, RIPPLE_MS, powerOf, sizeOf, tabLevel } from '../public/js/motion.js';
+import { flight, ripple, RIPPLE_MS, powerOf, sizeOf, tabLevel, waterAngle, LEAN_MAX, spring, resting, poured, HOLD_MAX } from '../public/js/motion.js';
 
 const A = { x: 300, y: 500 }, B = { x: 195, y: 200 }, TOP = 60, MS = 600;
 const steps = (n, f) => Array.from({ length: n + 1 }, (_, i) => f((i * MS) / n));
@@ -91,6 +91,63 @@ describe('o tamanho do gole aparece na tela', () => {
     expect(powerOf(500)).toBeGreaterThan(1.5 * powerOf(150)); // dá para ver a diferença entre um copinho e uma garrafa
     [undefined, null, NaN, -5].forEach((x) => { expect(powerOf(x)).toBe(0.35); });
   });
+});
+
+describe('waterAngle: a água fica na horizontal de verdade (1.17.0)', () => {
+  const R = Math.PI / 180;
+  // a prova pela física: a direção da gravidade na tela, tirada da posição do celular (rotações Z-X-Y da norma), tem de ser perpendicular à superfície da água
+  const down = (b, g) => ({ x: Math.cos(b * R) * Math.sin(g * R), y: Math.sin(b * R) }); // x para a direita da tela, y para baixo
+  it('em pé, a superfície é perpendicular à gravidade, em qualquer posição de uso', () => {
+    for (let b = 35; b <= 85; b += 10) for (let g = -35; g <= 35; g += 7) {
+      const a = waterAngle(b, g, 0), d = down(b, g), dir = { x: Math.cos(a * R), y: Math.sin(a * R) }; // no SVG, ângulo positivo gira no sentido do relógio (y para baixo)
+      if (Math.abs(a) < LEAN_MAX && Math.sqrt(d.x * d.x + d.y * d.y) >= 0.5) expect(dir.x * d.x + dir.y * d.y, b + ' ' + g).toBeCloseTo(0, 6);
+    }
+  });
+  it('celular girado para a direita: a água sobe do lado direito (ângulo negativo), e o contrário para a esquerda', () => {
+    expect(waterAngle(60, 20, 0)).toBeLessThan(-5);
+    expect(waterAngle(60, -20, 0)).toBeCloseTo(-waterAngle(60, 20, 0), 9);
+    expect(waterAngle(60, 0, 0)).toBe(0);
+  });
+  it('com a tela deitada, a conta é a partir da tela, e não do celular', () => {
+    expect(waterAngle(0, -80, 90)).toBeCloseTo(0, 6); // virado para a esquerda, com a tela girada junto: reto
+    expect(waterAngle(0, 80, -90)).toBeCloseTo(0, 6);
+    expect(waterAngle(0, 80, 270)).toBeCloseTo(0, 6); // o mesmo giro, escrito do outro jeito
+    expect(waterAngle(10, -80, 90)).toBeCloseTo(-waterAngle(-10, -80, 90), 6);
+  });
+  it('deitado na mesa a água fica parada, sem tremer; e ela nunca passa do limite', () => {
+    [[0, 0], [2, 5], [-3, 4], [5, -6]].forEach(([b, g]) => expect(waterAngle(b, g, 0)).toBe(0));
+    for (let b = -180; b <= 180; b += 15) for (let g = -90; g <= 90; g += 15) { const a = waterAngle(b, g, 0); expect(Number.isFinite(a)).toBe(true); expect(Math.abs(a)).toBeLessThanOrEqual(LEAN_MAX); }
+  });
+});
+
+describe('spring: a água corre atrás do celular, passa um pouco e volta', () => {
+  const run = (to, step, total) => { const s = { a: 0, v: 0 }, out = [0]; for (let t = 0; t < total; t += step) { spring(s, to, step); out.push(s.a); } return { s: s, out: out }; };
+  it('chega ao ângulo, passando um pouco dele (como água, e não como uma régua), e para', () => {
+    const r = run(-20, 16, 4000), low = Math.min(...r.out);
+    expect(low).toBeLessThan(-22);
+    expect(low).toBeGreaterThan(-30);
+    expect(r.s.a).toBeCloseTo(-20, 1);
+    expect(resting(r.s, -20)).toBe(true);
+    expect(resting({ a: -19, v: 0 }, -20)).toBe(false);
+    expect(resting({ a: -20, v: 9 }, -20)).toBe(false);
+  });
+  it('dá quase o mesmo resultado a 60, a 30 ou a 10 quadros por segundo, e um engasgo longo não a faz explodir', () => {
+    const at = (step) => run(-20, step, 400).s.a;
+    expect(Math.abs(at(16) - at(33))).toBeLessThan(1.5);
+    expect(Math.abs(at(16) - at(100))).toBeLessThan(1.5);
+    const s = { a: 0, v: 0 }; [5000, 3000, 9000, 16].forEach((ms) => { spring(s, 40, ms); expect(Math.abs(s.a)).toBeLessThan(80); });
+    expect(spring({ a: 3, v: 2 }, 0, 0)).toEqual({ a: 3, v: 2 });
+    expect(spring({ a: 3, v: 2 }, 0, -50)).toEqual({ a: 3, v: 2 });
+  });
+});
+
+describe('poured: quanto cai enquanto a pessoa segura a gota', () => {
+  it('250 ml em pouco mais de 1 segundo, meio litro em 2 e meio, e no máximo 1 litro de uma vez', () => {
+    expect([0, 250, 1250, 2500].map(poured)).toEqual([0, 50, 250, 500]);
+    expect(poured(1e6)).toBe(HOLD_MAX);
+    expect(poured(-10)).toBe(0);
+  });
+  it('só cresce, sem pulo', () => { for (let t = 1; t < 5000; t++) { const d = poured(t) - poured(t - 1); expect(d).toBeGreaterThanOrEqual(0); expect(d).toBeLessThan(0.4); } });
 });
 
 describe('tabLevel: a gotinha da aba Hoje', () => {

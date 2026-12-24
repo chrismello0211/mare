@@ -314,6 +314,28 @@ test('voltar do Android fecha o painel e depois volta para Hoje', async ({ page 
   await expect(tab(page, 'Hoje')).toHaveAttribute('aria-current', 'page');
 });
 
+test('fechar um painel deixa a tela onde estava, no botão, no Esc e no "voltar" do Android; trocar de aba começa do alto', async ({ page }) => {
+  await seed(page, { history: [20, 1500], todayMl: 500, medals: true, insignias: { concha: 20, estrela: 15, baiacu: 5 } }); // sem insígnia nova na fila, que abriria o painel dela
+  await page.goto('/');
+  await tab(page, 'Jornada').click();
+  const pos = () => page.evaluate(() => Math.round(window.pageYOffset)), first = page.locator('.reef .rf').first();
+  for (const how of ['botão', 'Esc', 'voltar']) {
+    await page.evaluate(() => window.scrollTo(0, 140));
+    await first.scrollIntoViewIfNeeded();
+    const y = await pos();
+    expect(y).toBeGreaterThan(60);
+    await first.click();
+    await expect(page.locator('#sheet')).toHaveClass(/\bopen\b/);
+    await page.waitForTimeout(400);
+    if (how === 'botão') await page.locator('#sheet').getByRole('button', { name: 'Fechar' }).first().click(); else if (how === 'Esc') await page.keyboard.press('Escape'); else await page.goBack();
+    await expect(page.locator('#sheet')).not.toHaveClass(/\bopen\b/);
+    await page.waitForTimeout(500); // o navegador devolvia a posição dele depois de a volta terminar
+    expect(Math.abs((await pos()) - y), how).toBeLessThanOrEqual(1);
+  }
+  await tab(page, 'Hoje').click();
+  expect(await pos()).toBe(0);
+});
+
 test('atalho do ícone ?add=250 registra e limpa o endereço', async ({ page }) => {
   await seed(page);
   await page.goto('/?add=250');

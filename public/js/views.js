@@ -15,8 +15,10 @@ import { WATERS, OTHERS, ACTIVITY, INSIGNIAS, ACHIEVEMENTS, MEDAL_GROUPS, MEDALS
 import { S, SOC, ACCT, esc, clamp, plural, byT, p2, cap, MONTHS, today, longDate, shortDate, relDay, goalNow, totalNow, otherNow, othersOn, allMl,
   firstName, U, vol, unitL, fromMl, big, compact, presets } from './store.js';
 import { svgI, sheetHead, dropSVG, waveStrip } from './ui.js';
+import { arc, moonPath } from './sky.js';
+import { recapReady, recapInvite } from './recap.js';
 import { badge } from './art.js';
-import { isIOS, isAndroid, iosVersion, isStandalone, isNative, canInstall, notifStatus } from './platform.js';
+import { isIOS, isAndroid, iosVersion, isStandalone, isNative, canInstall, notifStatus, hasMotion, reducedMotion } from './platform.js';
 import { att, btn, sbtn, sec, row, stack, sw, seg, empty, stat, tip, steps, shareIco, endsIn } from './kit.js';
 import { crewHTML, crewRowHTML, settingsFriendsHTML, tabDots } from './friends-view.js';
 import { crewGoal, crewMonthGoal } from './social.js';
@@ -28,7 +30,7 @@ import { accountHTML, accountTip } from './account-view.js';
 export const otherNote = () => (mixOn() ? 'Outros líquidos somam na meta, até metade dela.' : 'Outros líquidos contam à parte e não entram na meta de água.');
 export const fmtW = (w) => String(Math.round((+w || 0) * 10) / 10).replace('.', ',');
 
-function greet() {
+export function greet() {
   const h = new Date().getHours(), n = firstName();
   return (h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite') + (n ? ', ' + n : '');
 }
@@ -80,8 +82,15 @@ function quickHTML() {
     '<small>Outro</small></button></div><div class="cups">' + S.cups.map((ml) => '<button class="cup" type="button" data-action="add" data-ml="' +
     ml + '" aria-label="Adicionar ' + vol(ml) + '">' + glass(ml) + '<span>' + vol(ml) + '</span></button>').join('') + '</div></section>';
 }
+// O convite da retrospectiva (1.17.0): do Natal a 10 de janeiro, até a pessoa abrir ou dispensar
+function recapTip() {
+  const y = recapInvite(today()) ? recapReady(S, today()) : 0;
+  return y && !S.ui['tip_rc' + y] ? '<section class="rc-card"><span class="tide-w" aria-hidden="true" style="transform:translateY(52%)">' + waveStrip('tw b') + waveStrip('tw f') + '</span><p class="rc-k">Retrospectiva</p><p class="rc-ct">Seu ' + y + ' em água</p>' +
+    '<p class="rc-cs">Quantos litros foram, seus recordes e o seu recife.</p>' + btn('rc-open', 'Mergulhar', 'sm') + '<button class="tip-x" type="button" data-action="tip-x" data-tip="rc' + y + '" aria-label="Dispensar a retrospectiva">×</button></section>' : '';
+}
 function tipsHTML() {
-  const ui = S.ui, ios = isIOS();
+  const ui = S.ui, ios = isIOS(), rc = recapTip();
+  if (rc) return rc;
   // Conta (1.3.0): a dica mais importante vai primeiro. Só aparece a partir do segundo dia de uso (quem acabou de chegar ainda não tem o que perder)
   // e some para sempre se for dispensada: o cartão em Ajustes continua lá. Quem já tem conta, ou perdeu o login e vê o aviso em Ajustes, não vê a dica.
   if (!ACCT.on && !ACCT.ended && !ui.tip_account && Object.keys(S.days).length >= 2) return accountTip();
@@ -100,6 +109,10 @@ function tipsHTML() {
   if (S.goal.mode === 'auto' && !S.goal.climate && !ui.tip_climate && Object.keys(S.days).length >= 2) {
     return tip('climate', '☀️', 'Meta que acompanha o clima', 'Em dias quentes, o Maré aumenta sua meta sozinho. Usa só a sua região aproximada.',
       ['climate-on', 'Ativar']);
+  }
+  // Segurar a gota (1.17.0) não se descobre sozinho: uma dica, que some ao ser dispensada ou na primeira vez em que a pessoa usa
+  if (!ui.tip_hold && Object.keys(S.days).length >= 2) {
+    return tip('hold', '💧', 'Segure a gota para encher', 'Com o dedo parado nela, a água vai subindo: solte na quantidade que você bebeu.' + (hasMotion() ? ' E em Ajustes a água pode se inclinar junto com o celular.' : ''));
   }
   return '';
 }
@@ -178,8 +191,18 @@ function drop2HTML() {
     '<span class="drop-wrap alt" id="drop2">' + dropSVG('hd2', { pct: '', num: '', sub: '', label: '' }).replace(' role="img" aria-label=""', ' aria-hidden="true"') +
     '</span><span class="d2-cap" aria-hidden="true">Outros líquidos</span></button>';
 }
+// O céu atrás da gota (1.17.0): o sol de dia; à noite, a lua na fase certa e umas estrelas. Quem calcula é o sky.js, e quem repinta é o app.js (paintSky). É só cenário: fica parado e o leitor de tela não o lê.
+const STARS = [[5, 104, 3], [12, 148, 2], [19, 84, 2], [27, 122, 2.5], [33, 94, 1.8], [67, 90, 2], [73, 128, 2.4], [81, 82, 1.8], [88, 114, 3], [95, 150, 2]]; // [% da largura, px do alto, tamanho]
+export function skyHTML(sk) {
+  const at = (o) => { const q = arc(o.p); return 'style="left:' + q.x + '%;top:' + q.y + 'px"'; }, m = sk.moon, mp = m ? arc(m.p) : null;
+  const clear = (s) => !mp || Math.abs(s[0] - mp.x) > 8 || Math.abs(s[1] - mp.y) > 28; // nenhuma estrela aparece na frente (nem "dentro") da lua
+  if (sk.sun) return '<i class="sun' + (sk.sun.p < 0.1 || sk.sun.p > 0.9 ? ' low' : '') + '" ' + at(sk.sun) + '></i>';
+  return (sk.stars ? '<div class="stars" style="opacity:' + sk.stars.toFixed(1) + '">' + STARS.filter(clear).map((s) => '<i style="left:' + s[0] + '%;top:' + s[1] + 'px;width:' + s[2] + 'px;height:' + s[2] + 'px"></i>').join('') + '</div>' : '') +
+    (m ? '<svg class="moon" ' + at(m) + ' viewBox="-20 -20 40 40" focusable="false"><defs><clipPath id="mnC"><path d="' + moonPath(m.el, 14, m.south) + '"/></clipPath></defs><circle class="mn-d" r="14"/><g clip-path="url(#mnC)">' +
+      '<circle class="mn-l" r="15"/><g class="mn-m"><circle cx="-4.5" cy="-4" r="4.2"/><circle cx="3.5" cy="-6" r="2.6"/><circle cx="5" cy="2.5" r="3.4"/><circle cx="-3" cy="6.5" r="2.2"/></g></g></svg>' : '');
+}
 export function todayView() {
-  return part('tTop') + '<section class="hero" aria-label="Progresso de hoje"><div class="drops"><div class="drop-wrap" id="drop" data-action="drop">' +
+  return part('tTop') + '<section class="hero" aria-label="Progresso de hoje"><div class="sky" id="sky" aria-hidden="true"></div><i class="jet" aria-hidden="true"></i><b class="h-tag" id="holdTag" aria-hidden="true"></b><div class="drops"><div class="drop-wrap" id="drop" data-action="drop">' +
     dropSVG('hd', { pct: '', num: '', sub: '', label: 'Progresso de hoje' }) + '</div>' + (othersOn() ? drop2HTML() : '') +
     '</div><div class="hero-meta" id="tMeta">' + metaHTML() + '</div></section>' +
     part('tQuick') + part('tCrew') + part('tTips') + part('tMission') + part('tExtras') + part('tChallenges') + part('tLog');
@@ -445,19 +468,24 @@ function medalsHTML(got, c) {
     return '<div class="mg-h"><h3>' + g.t + '</h3><small>' + n + ' de ' + list.length + '</small></div><div class="medals">' + list.map((a) => medalTile(a, got, c)).join('') + '</div>';
   }).join('');
 }
+// Na época (do Natal ao fim de janeiro), a retrospectiva também fica na Jornada, para rever
+function recapRow() {
+  const y = recapReady(S, today());
+  return y ? '<button class="rc-row" type="button" data-action="rc-open"><span class="em" aria-hidden="true">🐚</span><span><b>Retrospectiva de ' + y + '</b><small>Seu ano em água, da superfície ao recife</small></span><span class="crew-go" aria-hidden="true">›</span></button>' : '';
+}
 export function journeyView() {
   const tot = allMl(), rf = reefFor(S, tot), got = S.achievements || {}, pt = patterns(S, today(), S.profile), mine = S.insignias || {}, mas = mascotOf(S), ctx = context(S);
   const mo = months(S, today()), hm = heatmap(S, today());
   const n = ACHIEVEMENTS.filter((a) => got[a.id]).length, mis = Object.keys(S.missions || {}).length, pct = Math.round(rf.p * 100);
   return '<header class="page-h"><h1 class="h1">Jornada</h1><p class="eyebrow">Cada gole te leva mais longe</p></header>' +
     '<section class="level"><span class="lv-w" aria-hidden="true" data-y="' + Math.round(86 - 0.8 * (rf.next ? pct : 100)) + '">' + waveStrip('tw b') + waveStrip('tw f') + '<i class="bu a"></i><i class="bu b"></i><i class="bu c"></i><i class="bu d"></i></span>' +
-    '<span class="lv-b">' + badge(rf.cur.id, { size: 132, label: rf.cur.n, cls: 'float' }) + '</span>' +
+    '<span class="lv-b" data-action="poke">' + badge(rf.cur.id, { size: 132, label: rf.cur.n, cls: 'float' }) + '</span>' +
     '<p class="lv-k">Insígnia ' + (rf.i + 1) + ' de ' + INSIGNIAS.length + '</p><p class="lv-n">' + rf.cur.n + '</p>' +
     (rf.next
       ? '<div class="lv-prog">' + bar(pct, 'Progresso até a próxima insígnia') + badge(rf.next.id, { size: 36, locked: true, label: 'Próxima: ' + rf.next.n + ', bloqueada' }) +
         '</div><p class="lv-s">Faltam ' + big(Math.max(100, rf.leftMl)) + ' para ' + rf.next.n
       : '<div class="lv-prog">' + bar(100, 'Recife completo') + '</div><p class="lv-s">Você completou o recife! Cada gole continua valendo') +
-    '<br>' + big(tot) + ' de água · ' + plural(mis, 'missão cumprida', 'missões cumpridas') + '</p></section>' +
+    '<br>' + big(tot) + ' de água · ' + plural(mis, 'missão cumprida', 'missões cumpridas') + '</p></section>' + recapRow() +
     '<div class="card-h out"><h2>Seu recife</h2><small>' + rf.have + ' de ' + INSIGNIAS.length + '</small></div>' +
     '<section class="reef" aria-label="Insígnias">' + INSIGNIAS.map((x) => reefTile(x, mine, mas)).join('') + '</section>' +
     '<div class="card-h out"><h2>Desafios</h2><small>semana e mês</small></div>' + challengesJourneyHTML(ctx) +
@@ -471,7 +499,7 @@ export function journeyView() {
 export function insigniaSheet(id) {
   const x = insigniaById(id) || INSIGNIAS[0], ts = (S.insignias || {})[x.id], on = !!ts, tot = allMl(), L = tot / 1000, mas = mascotOf(S);
   if (on) {
-    return sheetHead(x.n) + '<div class="ins-sheet">' + badge(x.id, { size: 150, label: x.n, cls: 'float' }) +
+    return sheetHead(x.n) + '<div class="ins-sheet"><span class="pk" data-action="poke">' + badge(x.id, { size: 150, label: x.n, cls: 'float' }) + '</span>' +
       '<span class="ins-k">Conquistada em ' + shortDate(ts) + '</span><p class="ins-s">' + x.cheer + '</p>' +
       '<div class="fact"><b>Você sabia?</b>' + x.fact + '</div>' +
       (S.social && S.social.on ? '<p class="note">Seus amigos veem o seu mascote no perfil.</p>' : '') +
@@ -490,7 +518,7 @@ export function unlockSheet(id) {
   const x = insigniaById(id) || INSIGNIAS[0];
   return sheetHead('Nova insígnia!') + '<div class="ins-sheet unlock"><i class="glow" aria-hidden="true"></i><i class="sp a" aria-hidden="true">✨</i>' +
     '<i class="sp b" aria-hidden="true">✨</i><i class="sp c" aria-hidden="true">✨</i><i class="sp d" aria-hidden="true">✨</i>' +
-    badge(x.id, { size: 150, label: x.n }) + '<span class="ins-k">Você desbloqueou</span><p class="ins-n">' + x.n + '</p>' +
+    '<span class="pk" data-action="poke">' + badge(x.id, { size: 150, label: x.n }) + '</span><span class="ins-k">Você desbloqueou</span><p class="ins-n">' + x.n + '</p>' +
     '<p class="ins-s">' + x.cheer + '<br>Já são ' + big(Math.max(allMl(), x.at * 1000)) + ' de água!</p>' + // max: se a pessoa desfez o copo logo depois, o marco continua valendo
     '<div class="fact"><b>Você sabia?</b>' + x.fact + '</div>' +
     (S.social && S.social.on && S.social.share !== false ? '<p class="note">Seus amigos vão ver essa insígnia no seu perfil.</p>' : '') +
@@ -602,7 +630,10 @@ export function settingsView(info) {
     settingsFriendsHTML() +
     sec('Aparência') + '<div class="group">' +
       stack('Tema', '', seg('theme', p.theme, [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']], 'Tema')) +
-      stack('Unidade', '', seg('unit', p.unit, [['ml', 'Mililitros (ml)'], ['oz', 'Onças (oz)']], 'Unidade')) + '</div>' +
+      stack('Unidade', '', seg('unit', p.unit, [['ml', 'Mililitros (ml)'], ['oz', 'Onças (oz)']], 'Unidade')) +
+      // opção da 1.17.0, desligada de fábrica: só aparece em aparelho de toque, onde pode existir o sensor
+      (hasMotion() ? row('Água acompanha o celular', 'Incline o celular e a água da gota, na tela Hoje, se inclina junto.' + (reducedMotion() ? ' Este aparelho está com "Reduzir movimento" ligado, então ela fica parada.'
+        : isIOS() ? ' O iPhone pergunta se pode usar o sensor e pode perguntar de novo quando você reabrir o app: é só tocar na gota.' : ''), sw('tilt', S.ui.tilt === 1, 'Água acompanha o celular')) : '') + '</div>' +
     sec('Seus dados') + '<div class="group">' +
       stack('Backup', 'Guarde uma cópia dos registros ou leve para outro aparelho', sbtn('export', 'Exportar') + ' ' + sbtn('import', 'Importar')) +
       (ACCT.on ? '' : row('Apagar tudo', 'Remove registros e ajustes deste aparelho', sbtn('reset', 'Apagar', 'ghost danger'))) + '</div>' +
