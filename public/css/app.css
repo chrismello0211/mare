@@ -238,7 +238,9 @@ body.no-tabs .wrap { padding-bottom: 20px; padding-bottom: calc(20px + env(safe-
 .pace.behind { background: var(--warnbg); color: var(--warn); }
 .pace.done { background: var(--tint); color: var(--primary); }
 .next { margin-top: 10px; font-size: 13px; color: var(--muted); }
-.next button { margin-left: 4px; padding: 6px 2px; color: var(--primary); font-weight: 800; }
+.next button { position: relative; margin-left: 4px; padding: 6px 2px; color: var(--primary); font-weight: 800; }
+.next button::after { content: ""; position: absolute; top: -9px; right: -14px; bottom: -9px; left: -10px; } /* a área do toque é maior que a palavra, sem mexer no desenho */
+.next.paused { animation: hmIn .5s ease-out both; }
 
 /* ---------- cards ---------- */
 .card { margin-bottom: 14px; padding: 16px; border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); }

@@ -52,12 +52,13 @@ export function haptic(kind) {
 
 /* ---------- sensor de movimento (1.17.0) ---------- */
 // A posição do celular, para a água da gota se inclinar junto. O Android não pergunta nada; o iPhone (iOS 13 em diante) pergunta, só atende a um pedido feito dentro de um toque
-// e pode perguntar de novo quando o app é reaberto. No computador (sem tela de toque) a opção nem aparece.
+// e esquece a resposta quando o app é fechado. No computador (sem tela de toque) a opção nem aparece.
 export const hasMotion = () => !!window.DeviceOrientationEvent && !!window.matchMedia && matchMedia('(any-pointer: coarse)').matches;
-export function askMotion() { // promessa: true = liberado
+// Promessa: 'ok' = liberado; 'no' = a pessoa não deixou; 'tap' = só dentro de um toque. Fora de um toque nada aparece na tela: serve para saber, ao abrir, se ainda está liberado (1.17.1).
+export function askMotion() {
   const E = window.DeviceOrientationEvent;
-  if (!E || !E.requestPermission) return Promise.resolve(!!E);
-  try { return E.requestPermission().then((r) => r === 'granted', () => false); } catch (e) { return Promise.resolve(false); }
+  if (!E || !E.requestPermission) return Promise.resolve(E ? 'ok' : 'no');
+  try { return E.requestPermission().then((r) => (r === 'granted' ? 'ok' : r === 'denied' ? 'no' : 'tap'), () => 'tap'); } catch (e) { return Promise.resolve('tap'); }
 }
 const turned = () => (window.screen && screen.orientation && isFinite(screen.orientation.angle) ? screen.orientation.angle : +window.orientation || 0);
 // Chama fn(beta, gamma, giro da tela), em graus, a cada leitura, e devolve a função que para de escutar. Sem sensor, o navegador manda uma leitura vazia: ela não conta.

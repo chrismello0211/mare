@@ -160,30 +160,152 @@ test('aparelho sem sensor: a chave não liga, e o app diz por quê', async ({ pa
   await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
   expect((await stored(page)).ui.tilt || 0).toBe(0);
 });
-test('no iPhone, a permissão é pedida no toque; negada, a chave não liga; e, com o app reaberto, tocar na gota pede de novo', async ({ page }) => {
-  await page.addInitScript(() => { window.__pediu = 0; window.__resposta = 'denied'; DeviceOrientationEvent.requestPermission = () => { window.__pediu++; return navigator.userActivation.isActive ? Promise.resolve(window.__resposta) : Promise.reject(new Error('sem toque')); }; });
+// O iPhone de mentira, fiel ao de verdade: a permissão só é pedida dentro de um toque, vale enquanto a tela está aberta (fechou o app, ela some) e, sem ela, o sensor não manda nada
+const IPHONE = (answer) => {
+  let state = '';
+  window.__perguntas = 0; // quantas vezes a pergunta do sistema apareceu na tela
+  window.__resposta = answer || 'granted';
+  window.__leitura = (b, g) => { if (state === 'granted') window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: b, gamma: g })); };
+  DeviceOrientationEvent.requestPermission = () => {
+    if (state) return Promise.resolve(state);
+    if (!navigator.userActivation.isActive) return Promise.reject(new DOMException('só dentro de um toque', 'NotAllowedError'));
+    window.__perguntas++; state = window.__resposta;
+    return Promise.resolve(state);
+  };
+};
+const asked = (page) => page.evaluate(() => window.__perguntas), say = (page, v) => page.evaluate((x) => { window.__resposta = x; }, v);
+const ilean = (page, b, g) => page.evaluate(([x, y]) => window.__leitura(x, y), [b, g]);
+const follows = async (page, g) => { await ilean(page, 60, g); await expect.poll(() => angle(page), { timeout: 5000 }).toBeCloseTo(waterAngle(60, g, 0), 0); };
+const paused = (page) => page.locator('#tMeta .paused', { hasText: 'Movimento da água pausado' }); // a linha embaixo da gota, no lugar da do lembrete
+// Fechar o app e abrir de novo: outra janela, com o que ficou guardado no aparelho e mais nada
+async function reopen(page, browser, info, answer) {
+  const c = await browser.newContext(Object.assign({}, info.project.use, { storageState: await page.context().storageState() })), p = await c.newPage();
+  p.on('pageerror', (e) => { errors.push(e.message); });
+  await p.addInitScript(IPHONE, answer);
+  await p.goto('/');
+  await expect(p.locator('#drop')).toBeVisible();
+  return p;
+}
+const tapDrop = async (page) => { const r = await page.locator('#drop').boundingBox(); await page.mouse.click(r.x + r.width / 2, r.y + r.height * 0.6); };
+
+test('no iPhone, a permissão é pedida no toque; negada, a chave não liga', async ({ page }) => {
+  await page.addInitScript(IPHONE, 'denied');
   await start(page, { todayMl: 1200 });
-  expect(await page.evaluate(() => window.__pediu), 'nada é pedido na abertura').toBe(0);
+  expect(await asked(page), 'com a opção desligada, nada é pedido').toBe(0);
   await tab(page, 'Ajustes');
   await sw(page).click();
   await expect(page.locator('#toast')).toContainText('não liberou o sensor');
   await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
-  await page.evaluate(() => { window.__resposta = 'granted'; });
+  expect(await asked(page)).toBe(1);
+});
+test('fechar e abrir o app no iPhone: a opção continua ligada, a Hoje avisa que o movimento foi pausado, e um toque em "Ativar" o traz de volta', async ({ page, browser }, info) => {
+  await page.addInitScript(IPHONE);
+  await start(page, { todayMl: 1200 });
+  await tab(page, 'Ajustes');
   await sw(page).click();
-  await expect(async () => { await lean(page, 60, 0); expect(await sw(page).getAttribute('aria-checked')).toBe('true'); }).toPass({ timeout: 4000, intervals: [60] });
-  await page.reload();
-  await expect(page.locator('#drop')).toBeVisible();
-  await page.evaluate(() => { window.__resposta = 'granted'; });
-  await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.__pediu), 'reabrir não pede sozinho').toBe(0);
-  await page.evaluate(() => window.scrollTo(0, 0)); // recarregar devolve a rolagem de Ajustes
-  const r = await page.locator('#drop').boundingBox();
-  await page.mouse.click(r.x + r.width / 2, r.y + r.height * 0.6);
-  expect(await page.evaluate(() => window.__pediu)).toBe(1);
-  await lean(page, 60, 30);
-  await expect.poll(() => angle(page), { timeout: 5000 }).toBeCloseTo(waterAngle(60, 30, 0), 0);
-  await page.mouse.click(r.x + r.width / 2, r.y + r.height * 0.6);
-  expect(await page.evaluate(() => window.__pediu), 'com o sensor respondendo, não pergunta mais').toBe(1);
+  await expect(async () => { await ilean(page, 60, 0); expect(await sw(page).getAttribute('aria-checked')).toBe('true'); }).toPass({ timeout: 4000, intervals: [60] });
+  await tab(page, 'Hoje');
+  await follows(page, 30);
+  const p = await reopen(page, browser, info);
+  await expect(paused(p)).toBeVisible();
+  expect(await asked(p), 'abrir não mostra a pergunta do iPhone sozinho').toBe(0);
+  await ilean(p, 60, 30);
+  await p.waitForTimeout(200);
+  expect(await angle(p), 'sem a permissão, a água está parada').toBe(0);
+  await paused(p).getByRole('button', { name: 'Ativar' }).click();
+  expect(await asked(p)).toBe(1);
+  await follows(p, 30);
+  await expect(paused(p)).toHaveCount(0);
+  await expect(p.locator('#tMeta')).toContainText('Lembretes desligados'); // a linha do lembrete volta para o lugar dela
+  await tapDrop(p);
+  expect(await asked(p), 'liberado, tocar na gota não pergunta de novo').toBe(1);
+  await tab(p, 'Ajustes');
+  await expect(sw(p)).toHaveAttribute('aria-checked', 'true');
+  await expect(p.getByText('Movimento pausado')).toHaveCount(0);
+  await p.context().close();
+});
+test('também volta tocando na gota, ou em Ajustes, que diz que o movimento está pausado; e desligar a chave tira o aviso', async ({ page, browser }, info) => {
+  await start(page, { todayMl: 1200, ui: { tilt: 1 } });
+  let p = await reopen(page, browser, info);
+  await expect(paused(p)).toBeVisible();
+  await tapDrop(p);
+  expect(await asked(p)).toBe(1);
+  await follows(p, 30);
+  await expect(paused(p), 'já voltou: não há o que avisar').toHaveCount(0);
+  const q = await reopen(p, browser, info);
+  await tab(q, 'Ajustes');
+  await expect(sw(q)).toHaveAttribute('aria-checked', 'true');
+  const line = q.locator('.row', { hasText: 'Movimento pausado' });
+  await expect(line).toHaveCount(1);
+  await line.getByRole('button', { name: 'Ativar' }).click();
+  expect(await asked(q)).toBe(1);
+  await expect(line).toHaveCount(0);
+  await tab(q, 'Hoje');
+  await follows(q, 30);
+  await expect(paused(q)).toHaveCount(0);
+  const r = await reopen(q, browser, info);
+  await expect(paused(r)).toBeVisible();
+  await tab(r, 'Ajustes');
+  await sw(r).click();
+  await expect(sw(r)).toHaveAttribute('aria-checked', 'false');
+  await expect(r.getByText('Movimento pausado')).toHaveCount(0);
+  await tab(r, 'Hoje');
+  await expect(paused(r)).toHaveCount(0);
+  await p.context().close(); await q.context().close(); await r.context().close();
+});
+test('o aviso de pausado não cobre nem empurra os copos, fica até o fim daquela abertura e, sem uso em três aberturas seguidas, não volta', async ({ page, browser }, info) => {
+  await start(page, { todayMl: 1200 });
+  const at = (x) => x.locator('#tQuick .cup').first().evaluate((e) => Math.round(e.getBoundingClientRect().top + window.pageYOffset)), y = await at(page);
+  await page.evaluate(() => { const st = JSON.parse(localStorage.getItem('mare:v1')); st.ui.tilt = 1; localStorage.setItem('mare:v1', JSON.stringify(st)); });
+  let p = page;
+  for (const n of [1, 2, 3]) {
+    const q = await reopen(p, browser, info);
+    await expect(paused(q), 'abertura ' + n).toBeVisible();
+    await q.waitForTimeout(700);
+    expect(await at(q), 'os copos ficam no lugar').toBe(y);
+    const hit = await paused(q).evaluate((e) => { const b = e.querySelector('button').getBoundingClientRect(), on = (dx, dy) => { const t = document.elementFromPoint(b.left + b.width / 2 + dx, b.top + b.height / 2 + dy); return !!t && t.dataset.action === 'tilt-on'; }; return [on(0, 0), on(0, -20), on(0, 20), on(28, 0), e.getBoundingClientRect().height < 34]; });
+    expect(hit, 'uma linha só, e o alvo do dedo tem 44 px de altura').toEqual([true, true, true, true, true]);
+    await tab(q, 'Histórico'); await tab(q, 'Hoje');
+    await expect(paused(q), 'trocar de aba não o apaga nem conta de novo').toBeVisible();
+    expect((await stored(q)).ui.tiltNo).toBe(n);
+    if (p !== page) await p.context().close();
+    p = q;
+  }
+  const q = await reopen(p, browser, info);
+  await q.waitForTimeout(900);
+  expect(await paused(q).count(), 'três vezes sem uso: chega').toBe(0);
+  await tapDrop(q); // quem usa a opção de novo volta a ser avisado
+  await follows(q, 30);
+  const r = await reopen(q, browser, info);
+  await expect(paused(r)).toBeVisible();
+  await p.context().close(); await q.context().close(); await r.context().close();
+});
+test('recusar no aviso explica o que fazer, e a gota não insiste até o app ser aberto de novo', async ({ page, browser }, info) => {
+  await start(page, { todayMl: 1200, ui: { tilt: 1 } });
+  const p = await reopen(page, browser, info, 'denied');
+  await paused(p).getByRole('button', { name: 'Ativar' }).click();
+  await expect(p.locator('#toast')).toContainText('não liberou o sensor');
+  await expect(paused(p)).toHaveCount(0);
+  await expect(p.locator('#toast.show')).toHaveCount(0, { timeout: 8000 });
+  await tapDrop(p); await tapDrop(p);
+  await p.waitForTimeout(400);
+  await expect(p.locator('#toast.show')).toHaveCount(0);
+  expect((await stored(p)).ui.tilt, 'a escolha da pessoa continua guardada').toBe(1);
+  await p.context().close();
+});
+test('no Android, nada se perde ao fechar o app: a água volta a acompanhar sozinha, sem aviso nenhum (com e sem o pedido de permissão do Chrome novo)', async ({ page, browser }, info) => {
+  await start(page, { todayMl: 1200, ui: { tilt: 1 } });
+  for (const novo of [false, true]) {
+    const c = await browser.newContext(Object.assign({}, info.project.use, { storageState: await page.context().storageState() })), p = await c.newPage();
+    await p.addInitScript((n) => { if (n) DeviceOrientationEvent.requestPermission = () => Promise.resolve('granted'); }, novo);
+    await p.goto('/');
+    await expect(p.locator('#drop')).toBeVisible();
+    await lean(p, 60, 30);
+    await expect.poll(() => angle(p), { timeout: 5000 }).toBeCloseTo(waterAngle(60, 30, 0), 0);
+    await p.waitForTimeout(500);
+    expect(await paused(p).count()).toBe(0);
+    await c.close();
+  }
 });
 test('no computador, sem tela de toque, a opção nem aparece', async ({ browser }) => {
   const ctx = await browser.newContext({ baseURL: 'http://localhost:5173', viewport: { width: 1200, height: 800 }, hasTouch: false, isMobile: false, locale: 'pt-BR', serviceWorkers: 'block' }), page = await ctx.newPage();

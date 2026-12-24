@@ -2,6 +2,7 @@
 // Cada teste roda em todos os aparelhos do playwright.config.js. Qualquer erro de JavaScript na página reprova.
 import { test, expect } from '@playwright/test';
 import { seed } from './helpers/seed.js';
+import { stubFriendsCloud, SOCIAL_ON, CREW } from './helpers/friends.js';
 
 let errors = [];
 test.beforeEach(async ({ page }) => {
@@ -334,6 +335,67 @@ test('fechar um painel deixa a tela onde estava, no botão, no Esc e no "voltar"
   }
   await tab(page, 'Hoje').click();
   expect(await pos()).toBe(0);
+});
+
+// Fechar o app e abrir de novo = outra janela, só com o que ficou guardado no aparelho (1.17.1: o dono perguntou se mais alguma opção se perdia, além do sensor do iPhone)
+test('tudo o que se escolhe em Ajustes continua depois de fechar e abrir o app, ligado ou desligado', async ({ page, browser }, info) => {
+  test.setTimeout(90000);
+  const ready = async (p) => { // um aparelho com avisos liberados, localização, previsão do tempo, sensor e turma
+    await p.addInitScript(() => {
+      const N = function Notification() {}; N.permission = 'granted'; N.requestPermission = () => Promise.resolve('granted');
+      Object.defineProperty(window, 'Notification', { value: N, configurable: true, writable: true });
+      Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true });
+      Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition: (ok) => ok({ coords: { latitude: -3.71, longitude: -38.52 } }) }, configurable: true });
+      DeviceOrientationEvent.requestPermission = () => Promise.resolve('granted');
+      setInterval(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 60, gamma: 0 })), 100);
+    });
+    await p.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: { daily: { temperature_2m_max: [33] } } }));
+    await stubFriendsCloud(p, { friends: CREW, code: 'ABCD2345' });
+  };
+  const settings = async (p) => { await p.goto('/'); await expect(p.locator('#drop')).toBeVisible(); await tab(p, 'Ajustes').click(); await expect(p.getByRole('heading', { name: 'Ajustes' })).toBeVisible(); };
+  const read = (p) => p.evaluate(() => [...document.querySelectorAll('#view [role=switch], #view [role=radio]')].map((e) => (e.getAttribute('role') === 'radio' ? e.parentNode.getAttribute('aria-label') + ': ' + e.textContent.trim() : e.getAttribute('aria-label')) + ' = ' + e.getAttribute('aria-checked')));
+  await ready(page);
+  await seed(page, { history: [12, 1500], todayMl: 500, medals: true, insignias: { concha: 12, estrela: 6 }, social: SOCIAL_ON, goal: { mode: 'auto' }, reminders: { enabled: true } });
+  await settings(page);
+  let p = page;
+  for (const pass of [1, 2]) {
+    const names = await p.evaluate(() => [...document.querySelectorAll('#view [role=switch]')].map((e) => e.getAttribute('aria-label')));
+    expect(names.length).toBeGreaterThan(8);
+    // de trás para a frente: "Registrar outros líquidos" esconde a chave que vem depois dela, e "Lembretes", as duas que vêm depois dele
+    for (const n of names.reverse()) {
+      const s = p.getByRole('switch', { name: n, exact: true }), was = await s.getAttribute('aria-checked');
+      await s.click();
+      await expect(s, n).toHaveAttribute('aria-checked', was === 'true' ? 'false' : 'true', { timeout: 6000 });
+      await p.waitForTimeout(150);
+    }
+    await p.getByRole('radio', { name: pass === 1 ? 'Escuro' : 'Claro' }).click();
+    await p.getByRole('radio', { name: pass === 1 ? 'Onças (oz)' : 'Mililitros (ml)' }).click();
+    const before = await read(p), q = await (await browser.newContext(Object.assign({}, info.project.use, { storageState: await p.context().storageState() }))).newPage();
+    await ready(q); await settings(q);
+    expect(await read(q), 'volta ' + pass).toEqual(before);
+    if (p !== page) await p.context().close();
+    p = q;
+  }
+  await p.context().close();
+});
+
+test('meta pelo clima: se o aparelho não responder a localização de novo, o app segue com a região que já sabe; só desliga quando nunca soube nenhuma', async ({ page }) => {
+  const asked = [];
+  await page.addInitScript(() => { window.__gps = 0; Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition: (ok, no) => { window.__gps++; no({ code: 1 }); } }, configurable: true }); });
+  await page.route('https://api.open-meteo.com/**', (r) => { asked.push(r.request().url()); return r.fulfill({ json: { daily: { temperature_2m_max: [34] } } }); });
+  const old = Date.now() - 9 * 864e5;
+  await seed(page, { todayMl: 500, goal: { mode: 'auto', climate: true }, ui: { geo: { lat: -3.7, lon: -38.5, at: old } } });
+  await page.goto('/');
+  await expect(page.locator('#tMeta')).toContainText('Máxima de 34°C hoje');
+  expect(await page.evaluate(() => window.__gps)).toBe(1); // a região tinha mais de 7 dias: ele perguntou, e o aparelho não deixou
+  expect(asked[0]).toContain('latitude=-3.7&longitude=-38.5');
+  const st = await stored(page);
+  expect(st.goal.climate).toBe(true);
+  expect(st.ui.geo.at).toBeGreaterThan(old); // e só volta a perguntar daqui a 7 dias
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('mare:v1')); delete s.ui.geo; s.goal.day = ''; localStorage.setItem('mare:v1', JSON.stringify(s)); });
+  await page.reload();
+  await expect(page.locator('#toast')).toContainText('Sem acesso à localização');
+  expect((await stored(page)).goal.climate).toBe(false);
 });
 
 test('atalho do ícone ?add=250 registra e limpa o endereço', async ({ page }) => {

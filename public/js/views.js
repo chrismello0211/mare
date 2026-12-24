@@ -59,9 +59,12 @@ export function paceInfo(total, goal, now) {
   if (d >= -25) return { c: '', t: d < 50 ? 'No ritmo certo' : '+' + vol(d) + ' à frente do ritmo' };
   return { c: 'behind', t: vol(-d) + ' abaixo do ritmo' };
 }
+let leanNote = false; // a água que acompanha o celular está ligada, mas o iPhone ainda não liberou o sensor nesta abertura (1.17.1; quem decide é o app.js)
+export const setLeanNote = (on) => { leanNote = on; };
 function nextLine(met) {
   const r = S.reminders, st = notifStatus();
   const b = (action, label, extra) => '<button type="button" data-action="' + action + '"' + (extra || '') + '>' + label + '</button>';
+  if (leanNote) return '<p class="next paused">📱 Movimento da água pausado' + b('tilt-on', 'Ativar') + '</p>'; // no lugar da linha do lembrete: não cobre nada nem empurra os copos
   if (r.enabled && st === 'denied') return '<p class="next">Notificações bloqueadas' + b('notif-help', 'Resolver') + '</p>';
   if (!r.enabled) return '<p class="next">Lembretes desligados' + b('reminders-on', 'Ativar') + '</p>';
   if (!r.nextAt || r.nextAt < Date.now() - 60000) return '';
@@ -633,7 +636,9 @@ export function settingsView(info) {
       stack('Unidade', '', seg('unit', p.unit, [['ml', 'Mililitros (ml)'], ['oz', 'Onças (oz)']], 'Unidade')) +
       // opção da 1.17.0, desligada de fábrica: só aparece em aparelho de toque, onde pode existir o sensor
       (hasMotion() ? row('Água acompanha o celular', 'Incline o celular e a água da gota, na tela Hoje, se inclina junto.' + (reducedMotion() ? ' Este aparelho está com "Reduzir movimento" ligado, então ela fica parada.'
-        : isIOS() ? ' O iPhone pergunta se pode usar o sensor e pode perguntar de novo quando você reabrir o app: é só tocar na gota.' : ''), sw('tilt', S.ui.tilt === 1, 'Água acompanha o celular')) : '') + '</div>' +
+        : isIOS() ? ' O iPhone esquece a permissão quando o app é fechado: ao abrir de novo, toque em Ativar, embaixo da gota, ou na própria gota.' : ''), sw('tilt', S.ui.tilt === 1, 'Água acompanha o celular')) : '') +
+      // ligada, mas o iPhone ainda não liberou o sensor nesta abertura (1.17.1): dá para trazer de volta daqui também
+      (hasMotion() && !reducedMotion() && S.ui.tilt === 1 && (info.lean === 'tap' || info.lean === 'no') ? row('Movimento pausado', 'Falta a permissão ' + (isIOS() ? 'do iPhone' : 'do aparelho') + '.', sbtn('tilt-on', 'Ativar')) : '') + '</div>' +
     sec('Seus dados') + '<div class="group">' +
       stack('Backup', 'Guarde uma cópia dos registros ou leve para outro aparelho', sbtn('export', 'Exportar') + ' ' + sbtn('import', 'Importar')) +
       (ACCT.on ? '' : row('Apagar tudo', 'Remove registros e ajustes deste aparelho', sbtn('reset', 'Apagar', 'ghost danger'))) + '</div>' +

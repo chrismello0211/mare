@@ -15,14 +15,14 @@ import { isNative, isIOS, reducedMotion, onMedia, haptic, hasMotion, askMotion, 
   persistStorage, copyText } from './platform.js';
 import { TODAY_PARTS, todayView, historyView, journeyView, settingsView, onboardingView, OB_STEPS, tabbarHTML, othersSheet, otherNote,
   entrySheet, daySheet, installSheet, notifHelpSheet, dropOpts, dropOpts2, drop2Label, paceInfo, goalSumHTML, remNoteText, shareText,
-  insigniaSheet, unlockSheet, newsSheet, fmtW, skyHTML, greet } from './views.js';
+  insigniaSheet, unlockSheet, newsSheet, fmtW, skyHTML, greet, setLeanNote } from './views.js';
 import { friendsView, friendSheet, profileSheet, codeSheet, aboutSheet, friendsSig, crewSig, crewMonthSig, inviteInfo, alertsOn, alertsNote, hitOn, weekOn, hitNote, weekNote, tideAt } from './friends-view.js';
 import { CACHE_KEY, cleanState, cleanNick, codeFromURL, normCode, validCode, inviteLink, inviteText, fmtCode, profilePayload, liveOf, myLive, turma,
   waveFor, seenWaves, arrivals, joinedText, rankId, errText, crewDue, crewMonthDue } from './social.js';
 import { cleanEmail, emailShort, createProblem, signInProblem, resetProblem, authText, isBadLogin, ACCT_KEY, MARK_KEY, cleanAcct, restorePlan, applyPlan, applyPrefs, achAhead, pgAhead, mergePg } from './account.js';
 import { createSheet, signinSheet, resetSheet, resetDoneSheet, deleteSheet } from './account-view.js';
 
-export const APP_VERSION = '1.17.0'; // aumente a cada deploy, junto com VERSION no sw.js
+export const APP_VERSION = '1.17.1'; // aumente a cada deploy, junto com VERSION no sw.js
 
 // Os cartões de novidades: só o mais novo (tip_news20, da 1.11.0) aparece; os de antes (1.2, 1.5, 1.6, 1.7, 1.9 e 1.10) já não voltam, mas ficam marcados como vistos
 // sempre que a pessoa vê o de agora, abre o painel, começa do zero ou chega por uma conta.
@@ -44,7 +44,7 @@ const waving = {};
 let acBusy = false, acLast = {}, acMail = '', acPend = null, acSeen = 0, wipeP = null;
 
 /* ---------- utilidades ---------- */
-const info = () => ({ version: 'v' + APP_VERSION, sync: syncState, push: !!(cloud && cloud.push) });
+const info = () => ({ version: 'v' + APP_VERSION, sync: syncState, push: !!(cloud && cloud.push), lean: leanGate });
 function sync(keys) { try { if (cloud) cloud.syncDays(keys); } catch (e) { /* a nuvem é opcional */ } }
 function syncMeta() { try { if (cloud) cloud.syncMeta(); } catch (e) { /* idem */ } }
 const touch = (k) => { if (S.days[k]) S.days[k].u = Date.now(); }; // u = última alteração do dia (usado na sincronização)
@@ -230,9 +230,12 @@ function finishOb() {
 /* ---------- a água acompanha o celular (1.17.0) ---------- */
 // Opção de Ajustes, desligada de fábrica e guardada só neste aparelho. O sensor só é lido com a Hoje aberta e à vista: fora disso, nada gasta bateria.
 let leanOff = null, leanSeen = false, leanNow = 0; // leanOff = para de escutar; leanSeen = o sensor já respondeu desde que o app abriu; leanNow = a última inclinação
+let leanGate = '', leanTold = false; // leanGate = a resposta de askMotion nesta abertura ('' = ainda não perguntei); leanTold = a linha "pausado" já teve a vez dela nesta abertura
 function leanSync() {
+  // O iPhone esquece a permissão quando o app é fechado, e a água ficaria parada com a opção ligada (1.17.1). Ao abrir, o app pergunta em silêncio; se for preciso um toque, a Hoje oferece "Ativar"
+  if (S.ui.tilt === 1 && !leanGate && hasMotion() && !reducedMotion()) { leanGate = 'ok'; askMotion().then((r) => { leanGate = r === 'ok' ? r : 'tap'; if (tab === 'settings') render(true); leanHint(); }); }
   const want = S.ui.tilt === 1 && hasMotion() && tab === 'today' && S.onboarded && !ob && document.visibilityState === 'visible' && !reducedMotion();
-  if (want && leanOff) { leanTo(leanNow); return; } // a tela foi redesenhada: a gota nova já nasce com a água inclinada
+  if (want && leanOff) { leanTo(leanNow); leanHint(); return; } // a tela foi redesenhada: a gota nova já nasce com a água inclinada
   if (want === !!leanOff) return;
   leanNow = 0;
   if (!want) { leanOff(); leanOff = null; leanTo(0); return; }
@@ -241,20 +244,46 @@ function leanSync() {
     leanSeen = true;
     if (Math.abs(a - leanNow) > 0.4 || (!a && leanNow)) { leanNow = a; leanTo(a); } // o tremor da mão não conta
   });
+  leanHint();
 }
 function toggleTilt() {
+  setLeanNote(false);
   if (S.ui.tilt === 1) { S.ui.tilt = 0; save(); leanSync(); render(true); return; }
-  askMotion().then((ok) => {
-    if (!ok) { toast('O ' + (isIOS() ? 'iPhone' : 'aparelho') + ' não liberou o sensor. Feche o Maré, abra de novo e toque em Permitir quando ele perguntar.'); return; }
+  askMotion().then((r) => {
+    leanGate = r;
+    if (r !== 'ok') { leanDenied(); return; }
     let off = null;
     const t = setTimeout(() => { off(); toast('Este aparelho não mostrou o sensor de movimento.'); }, 1500);
     off = onMotion(() => { // só liga quando o sensor responde de verdade
       clearTimeout(t); off();
-      S.ui.tilt = 1; save(); haptic('light');
+      S.ui.tilt = 1; delete S.ui.tiltNo; save(); haptic('light');
       if (tab === 'settings') render(true); else leanSync();
       toast('Pronto: na tela Hoje, a água se inclina com o celular.');
     });
   });
+}
+function leanDenied() { toast('O ' + (isIOS() ? 'iPhone' : 'aparelho') + ' não liberou o sensor. Feche o Maré, abra de novo e toque em Permitir quando ele perguntar.'); }
+// Voltar a valer, com a opção já ligada: chamado dentro de um toque (no aviso, na gota ou em Ajustes), que é quando o iPhone aceita perguntar. say = a pessoa pediu com todas as letras: explica se não deu
+function leanOn(say) {
+  askMotion().then((r) => {
+    leanGate = r;
+    setLeanNote(false); if (tab === 'today') refreshPart('tMeta');
+    if (r === 'ok') {
+      if (S.ui.tiltNo) { delete S.ui.tiltNo; save(); }
+      if (leanOff) { leanOff(); leanOff = null; }
+      leanSync();
+    } else if (say) leanDenied();
+    if (tab === 'settings') render(true);
+  });
+}
+// Com o movimento pausado, a linha embaixo da gota vira "Movimento da água pausado · Ativar" até o fim desta abertura. Quem não a usa em três aberturas seguidas não a vê mais: a gota e Ajustes continuam valendo
+function leanHint() {
+  if (leanTold || leanGate !== 'tap' || leanSeen || !leanOff) return;
+  leanTold = true;
+  const n = S.ui.tiltNo || 0;
+  if (n >= 3) return;
+  S.ui.tiltNo = n + 1; save();
+  setLeanNote(true); refreshPart('tMeta');
 }
 
 /* ---------- segurar a gota para encher (1.17.0) ---------- */
@@ -683,7 +712,8 @@ function refreshClimate(force) {
   climBusy = true;
   // coordenadas arredondadas (~11 km) valem 7 dias: evita pedir o GPS todo dia
   (geo && Date.now() - geo.at < 7 * 864e5 ? Promise.resolve(geo)
-    : getCoords().then((c) => { S.ui.geo = { lat: c.lat, lon: c.lon, at: Date.now() }; save(); return c; }))
+    : getCoords().then((c) => { S.ui.geo = { lat: c.lat, lon: c.lon, at: Date.now() }; save(); return c; },
+      (e) => { if (!geo) throw e; geo.at = Date.now(); save(); return geo; })) // já sabe a região e agora não teve resposta (o iPhone pergunta de novo de tempos em tempos): segue com ela, em vez de desligar a opção (1.17.1)
     .then((c) => fetchMaxTemp(c.lat, c.lon))
     .then((t) => {
       const was = goalNow();
@@ -1749,7 +1779,7 @@ const A = {
   add: (el, d) => quickAdd(+d.ml, null, el),
   drop: (el, d, ev) => {
     if (performance.now() - heldAt < 500) return; // o fim de "segurar para encher", e não um toque
-    if (S.ui.tilt === 1 && !leanSeen && hasMotion()) askMotion().then((ok) => { if (ok && leanOff) { leanOff(); leanOff = null; leanSync(); } }); // o iPhone esquece a permissão quando o app fecha: ele pergunta de novo aqui, num toque
+    if (S.ui.tilt === 1 && leanGate === 'tap' && !leanSeen) leanOn(false); // com o movimento pausado, tocar na gota também o traz de volta
     const r = el.getBoundingClientRect();
     slosh(el, 1.1, ((ev.clientX || r.left) - r.left) / r.width < 0.5 ? -13 : 13); haptic('light'); // tocar na gota faz a água balançar para o lado do toque
   },
@@ -1807,6 +1837,7 @@ const A = {
     goalChanged(); haptic('light');
   },
   tilt: () => toggleTilt(),
+  'tilt-on': () => leanOn(true),
   'rc-open': () => showRecap(),
   poke: (el) => { hop($('.bdg', el)); haptic('light'); }, // o mascote grande reage ao toque
   theme: (el, d) => { S.profile.theme = d.v; save(); applyTheme(); render(true); },

@@ -4,6 +4,7 @@
 // rows [[dias atrás, [[hora, min, ml, bebida?], ...], meta?]] (dias com horários à escolha), profile, social, ui, last, medals (true = as 41 medalhas; ou uma lista
 // de ids, como ['first', 's7']; ou { id: instante em ms } para escolher a data de cada uma), reminders, missions [dias atrás, ...] (as missões cumpridas nesses dias, às 20h),
 // extras [[dias atrás, 'e' (leve) ou 'h' (ousada)], ...] (as missões extras cumpridas, às 20h), challenges [['w' (semana) ou 'm' (mês), quantas atrás], ...] (os desafios já vencidos: 0 = o desta semana ou deste mês),
+// goal { mode, climate, ... } (como a meta é definida; sem ele, manual de 2800 ml),
 // crewWon [quantas semanas atrás, ...] (os desafios da turma já vencidos: 0 = o desta semana, 1 = o da semana passada),
 // crewWonMonths [quantos meses atrás, ...] (os desafios do MÊS da turma já vencidos, 1.13.0: 0 = o deste mês, 1 = o do mês passado; a chave é 'AAAA-MM').
 // Atenção: todayMl e entries entram "há 1 minuto", na hora de verdade. De madrugada, 500 ml assim já valem a medalha de antes das 9h; os testes que contam medalhas usam todayMl: 0.
@@ -47,7 +48,7 @@ export async function seed(page, o) {
     localStorage.setItem('mare:v1', JSON.stringify({
       v: 1, onboarded: true, createdAt: now.getTime() - 10 * 864e5,
       profile: Object.assign({ name: 'Ana', weight: 70, activity: 'moderate', wake: '07:00', sleep: '23:00', unit: 'ml', theme: 'light' }, opt.profile || {}),
-      goal: { mode: 'manual', manual: 2800, climate: false, bonus: 0, temp: null, day: '' },
+      goal: Object.assign({ mode: 'manual', manual: 2800, climate: false, bonus: 0, temp: null, day: '' }, opt.goal || {}),
       cups: [150, 250, 350, 500], last: opt.last || 'water', reminders: Object.assign({ enabled: false, interval: 90, smart: true, nextAt: 0 }, opt.reminders || {}),
       days: days, achievements: ach, missions: mis, extras: ext, challenges: chl, crewWon: crw, insignias: ins, social: Object.assign({ on: false, nick: '', share: true, code: '' }, opt.social || {}),
       ui: Object.assign({ tip_install: 1, tip_climate: 1, tip_news12: 1, tip_news15: 1, tip_news16: 1, tip_news17: 1, tip_news18: 1, tip_news19: 1, tip_news20: 1, tip_account: 1, tip_hold: 1, ['tip_rc' + now.getFullYear()]: 1, ['tip_rc' + (now.getFullYear() - 1)]: 1 }, opt.ui || {}), // tip_hold e tip_rcAAAA: 1 = a dica de segurar a gota e o convite da retrospectiva (1.17.0) já foram dispensados; tip_account: 1 = a dica da conta (1.3.0) já foi dispensada; tip_news20: 1 = o cartão de novidades da 1.11.0 também (os testes do cartão passam tip_news20: 0; os de antes, 12 a 19, já não aparecem)
